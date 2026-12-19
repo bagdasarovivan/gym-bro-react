@@ -22,6 +22,7 @@ import { calcAnatomyLoad } from './data/muscleLoad'
 import { PLAN_DAYS } from './data/plans'
 import { CSS_ALL } from './styles/appCss'
 import { fetchAllRows } from './utils/db'
+import { matchesExercise, previousSession, canSave, completedTargets, summarize, periodStart, editSets } from './utils/diary'
 import { buildCopyText, cardioText, fmtMinutes, formatDateShort, formatMonth, localDateStr } from './utils/format'
 import { NoteModal, NoteLine } from './components/NoteModal'
 import { NoteGlyph } from './components/NoteIcon'
@@ -95,11 +96,108 @@ const exSaveName = (ex) => (ex.grip && ex.grip !== getDefaultVariant(ex.name)) ?
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading, null = not logged in
+  useEffect(() => { const s = document.createElement('style'); s.textContent = CSS_ALL; document.head.appendChild(s); return () => document.head.removeChild(s) }, [])
+  useEffect(() => {
+    let active = true, notified = false
+    const apply = session => {
+      if (!active) return
+      const next = session?.user ?? null
+      setUser(prev => prev?.id && prev.id === next?.id ? prev : next)
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      notified = true
+      apply(session)
+    })
+    supabase.auth.getSession().then(({ data }) => {
+      if (!notified) apply(data?.session)
+    }).catch(() => { if (!notified) apply(null) })
+    return () => { active = false; subscription.unsubscribe() }
+  }, [])
+
+  // Loading state
+  if (user === undefined) return (
+    <div style={{minHeight:'100vh',background:'#000',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
+      <div style={{width:120,height:120,borderRadius:28,overflow:'hidden',border:'2px solid rgba(255,255,255,0.08)'}}>
+        <img src="/images/gymbro_logo.webp" alt="Gym BRO" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
+      </div>
+      <div style={{fontSize:24,fontWeight:700,color:'#fff',marginTop:16,letterSpacing:1}}>Gym BRO</div>
+    </div>
+  )
+  if (!user) return <AuthScreen />
+  return <Diary key={user.id} user={user} />
+}
+
+function AuthScreen() {
   const [authMode, setAuthMode] = useState('login') // 'login' | 'register'
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
+  const busy = useRef(false)
+  const [notice, setNotice] = useState('')
+  const handleAuth = async event => {
+    event.preventDefault()
+    const email = authEmail.trim()
+    if (busy.current || !email || !authPassword) return
+    const register = authMode === 'register'
+    if (register && !window.confirm(isEn() ? `Create a new account for ${email}?` : `Создать новый аккаунт для ${email}?`)) return
+    busy.current = true
+    setAuthLoading(true); setAuthError(''); setNotice('')
+    try {
+      const credentials = { email, password: authPassword }
+      const { data, error } = register
+        ? await supabase.auth.signUp(credentials)
+        : await supabase.auth.signInWithPassword(credentials)
+      if (error) {
+        if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
+          setAuthError(t('Неверный email или пароль'))
+        } else if (/already registered/i.test(error.message)) {
+          setAuthError(t('Этот email уже зарегистрирован'))
+        } else setAuthError(error.message)
+      } else if (register && !data?.session) {
+        setAuthMode('login'); setAuthPassword('')
+        setNotice(isEn() ? 'Check your email before signing in.' : 'Проверь почту для подтверждения регистрации.')
+      }
+    } catch {
+      setAuthError(isEn() ? 'Check your connection and try again.' : 'Проверь соединение и попробуй ещё раз.')
+    } finally {
+      busy.current = false
+      setAuthLoading(false)
+    }
+  }
+  return (
+    <div className="auth-screen">
+      <form className="auth-card" onSubmit={handleAuth}>
+        <img src="/images/gymbro_icon.png" alt="logo" className="auth-logo" onError={e=>{e.target.style.display='none'}}/>
+        <div className="auth-title">Gym BRO</div>
+        <div className="auth-sub">{authMode==='login' ? t('Войди в свой аккаунт') : t('Создай новый аккаунт')}</div>
+        {authError && <div className="auth-err" role="alert">{authError}</div>}
+        {notice && <div className="auth-sub" role="status">{notice}</div>}
+        <label className="auth-inp-lbl" htmlFor="email">Email</label>
+        <input id="email" className="auth-inp" type="email" autoComplete="username" required disabled={authLoading}
+          placeholder={t('твой@email.com')} value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/>
+        <label className="auth-inp-lbl" htmlFor="password">{t('Пароль')}</label>
+        <input id="password" className="auth-inp" type="password" required disabled={authLoading}
+          autoComplete={authMode==='login'?'current-password':'new-password'}
+          placeholder={t('минимум 6 символов')} value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/>
+        <button className="auth-btn" type="submit" disabled={authLoading || !authEmail.trim() || !authPassword}>
+          {authLoading ? '...' : authMode==='login' ? t('Войти') : t('Зарегистрироваться')}
+        </button>
+        <div className="auth-switch">
+          {authMode==='login' ? t('Нет аккаунта?') : t('Уже есть аккаунт?')}
+          <button type="button" disabled={authLoading} onClick={()=>{
+            setAuthMode(m=>m==='login'?'register':'login')
+            setAuthError(''); setNotice(''); setAuthPassword('')
+          }}>
+            {authMode==='login' ? t('Регистрация') : t('Войти')}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function Diary({ user }) {
 
   const [tab, setTab] = useState('add')
   const exercises = EXERCISES.map((name, i) => ({ id: i, name }))
@@ -113,23 +211,23 @@ export default function App() {
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [streak, setStreak] = useState(0)
-  const [history, setHistory] = useState([])
+  const [rowsFailed, setRowsFailed] = useState(false)
   const [openDays, setOpenDays] = useState({})
   const [historyYear, setHistoryYear] = useState('')
   const [historyMonth, setHistoryMonth] = useState('')
   const [copiedDay, setCopiedDay] = useState(null)
   const [editModal, setEditModal] = useState(null)
-  const [lastSession, setLastSession] = useState(null)
+
   const [showExModal, setShowExModal] = useState(false)
   const [modalSearch, setModalSearch] = useState('')
   const [exModalKind, setExModalKind] = useState('strength') // add-exercise sheet: 'strength' | 'cardio'
   const [prs, setPrs] = useState([])
   const [openPrs, setOpenPrs] = useState({})
-  const [stats, setStats] = useState(null)
+
   const [calYear, setCalYear] = useState(new Date().getFullYear())
   const [calDayData, setCalDayData] = useState(null)
   const [calMonth, setCalMonth] = useState(new Date().getMonth())
-  const [calData, setCalData] = useState({})
+
   const [calDayModal, setCalDayModal] = useState(null)
   const [chartEx, setChartEx] = useState('')
   const [chartData, setChartData] = useState([])
@@ -163,11 +261,10 @@ export default function App() {
   const [workoutDate, setWorkoutDate] = useState(() => localDateStr(new Date()))
   const [workoutExercises, setWorkoutExercises] = useState([])
   const [draftRestored, setDraftRestored] = useState(false)
-  const draftReadyRef = useRef(false)
-  const restoredDraftRef = useRef(false)   // a draft was restored at start → check it isn't already saved
+  const [draftReady, setDraftReady] = useState(false)
   const [kbHeight, setKbHeight] = useState(0)
   const historyLoaded = useRef(false)
-  const rowsHydratedRef = useRef(false)
+
   const [loadingPlan, setLoadingPlan] = useState(false)
   // Body weight log (table body_weights): status 'loading' | 'ok' | 'missing' (table not created yet) | 'error'
   const [bodyWeights, setBodyWeights] = useState([])
@@ -211,24 +308,9 @@ export default function App() {
   const [planNotice, setPlanNotice] = useState(null)   // weight changes after a plan workout
   const [editSetModal, setEditSetModal] = useState(null) // {exIdx, setIdx, weight, reps}
 
-  const handleAuth = async () => {
-    setAuthLoading(true); setAuthError('')
-    if (authMode === 'login') {
-      const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
-      if (error) setAuthError(error.message === 'Invalid login credentials' ? t('Неверный email или пароль') : error.message)
-    } else {
-      const { error } = await supabase.auth.signUp({ email: authEmail, password: authPassword })
-      if (error) setAuthError(error.message.includes('already registered') ? t('Этот email уже зарегистрирован') : error.message)
-    }
-    setAuthLoading(false)
-  }
-
   const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    setFavorites(DEFAULT_FAVORITES)
-    setHistory([]); setPrs([]); setStats(null)
-    setSettings(DEFAULT_SETTINGS)
-    setWorkoutExercises([]); setWorkoutStarted(false); setSelectedEx(null)
+    const { error } = await supabase.auth.signOut()
+    if (error) setSaveError(error.message)
   }
 
   // Settings are stored in the account (Supabase auth user_metadata), so they are the same on
@@ -332,14 +414,21 @@ export default function App() {
 
   const exportWorkouts = async (period) => {
     setShowExportModal(false)
-    let query = supabase.from('workouts').select('workout_date,exercises(name),sets(*)').eq('user_id', user.id).order('workout_date', { ascending: false })
-    if (period !== 'all') {
-      const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '3m' ? 90 : period === '6m' ? 180 : 365
-      const from = localDateStr(new Date(Date.now() - days * 86400000))
-      query = query.gte('workout_date', from)
+    let rows
+    try {
+      rows = await fetchAllRows(() => {
+        let query = supabase.from('workouts').select('id,workout_date,exercises(name),sets(*)')
+          .eq('user_id', user.id).order('workout_date', { ascending: false }).order('id')
+        if (period !== 'all') {
+          const days = { '7d': 7, '30d': 30, '3m': 90, '6m': 180 }[period] || 365
+          query = query.gte('workout_date', localDateStr(periodStart(new Date(), days)))
+        }
+        return query
+      }, { strict: true })
+    } catch {
+      setSaveError(isEn() ? 'Export failed' : 'Не удалось загрузить данные для экспорта')
+      return
     }
-    const { data } = await query
-    const rows = data || []
 
     // Group by date
     const byDate = {}
@@ -441,13 +530,10 @@ export default function App() {
 
   const clearHistory = async () => {
     setShowClearConfirm(false)
-    const { data: workoutsData } = await supabase.from('workouts').select('id').eq('user_id', user.id)
-    const ids = (workoutsData || []).map(w => w.id)
-    for (const id of ids) {
-      await supabase.from('sets').delete().eq('workout_id', id)
-    }
-    await supabase.from('workouts').delete().eq('user_id', user.id)
-    setHistory([]); setPrs([]); setStats(null); setDataVersion(v => v + 1)
+    try {
+      const rows = await fetchAllRows(() => supabase.from('workouts').select('id').eq('user_id', user.id).order('id'), { strict: true })
+      await removeWorkouts(rows)
+    } catch { setSaveError(isEn() ? 'Could not load workouts' : 'Не удалось загрузить тренировки') }
   }
 
   const openStreakModal = async () => {
@@ -458,29 +544,17 @@ export default function App() {
     setStreakMotivQuote(quotesArr[Math.floor(Math.random() * quotesArr.length)])
     if (!user) return
     const thisM = localDateStr(new Date()).slice(0,7)
-    const { data: wData } = await supabase.from('workouts').select('id,workout_date').eq('user_id', user.id)
-    if (!wData) return
-    const monthIds = wData.filter(w => w.workout_date.startsWith(thisM)).map(w => w.id)
-    let monthKg = 0, bestWorkout = null
-    if (monthIds.length > 0) {
-      const { data: sData } = await supabase.from('sets').select('weight,reps,workout_id').gt('weight',0).gt('reps',0).in('workout_id', monthIds)
-      monthKg = (sData||[]).reduce((s,r) => s + r.weight * r.reps, 0)
-      const byDay = {}
-      ;(sData||[]).forEach(s => {
-        const w = wData.find(w => w.id === s.workout_id)
-        if (!w) return
-        byDay[w.workout_date] = (byDay[w.workout_date]||0) + s.weight * s.reps
-      })
-      const bestEntry = Object.entries(byDay).sort((a,b) => b[1]-a[1])[0]
-      if (bestEntry) bestWorkout = { date: bestEntry[0], kg: Math.round(bestEntry[1]) }
-    }
-    const { data: pData } = await supabase.from('workouts').select('workout_date,exercises(name),sets(weight,reps)').eq('user_id', user.id)
+    if (!allRows) return
+    const wData = allRows, pData = allRows
+    const { monthKg, byDay } = summarize(allRows, thisM)
+    const best = Object.entries(byDay).sort((a,b) => b[1]-a[1])[0]
+    const bestWorkout = best?.[1] > 0 ? { date: thisM + '-' + best[0].padStart(2,'0'), kg: Math.round(best[1]) } : null
     const allTimePR = {}, beforePR = {}, monthPRmap = {}
     ;(pData||[]).forEach(w => {
       const name = normalizeName(w.exercises?.name); if (!name) return
       w.sets?.forEach(s => {
         if (s.weight > 0 && s.reps > 0) {
-          const est = s.weight * (1 + s.reps / 30)
+          const est = e1rm(s.weight, s.reps)
           if (!allTimePR[name] || est > allTimePR[name].est) allTimePR[name] = { est, weight:s.weight, reps:s.reps, date:w.workout_date }
           // «Лучший прирост» compares the heaviest weight lifted before this month and in this month
           const bucket = w.workout_date.startsWith(thisM) ? monthPRmap : beforePR
@@ -499,7 +573,7 @@ export default function App() {
     })
     const past3 = []
     for (let i = 1; i <= 3; i++) {
-      const d = new Date(); d.setMonth(d.getMonth() - i)
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i)
       const m = localDateStr(d).slice(0,7)
       const count = new Set(wData.filter(w => w.workout_date.startsWith(m)).map(w => w.workout_date)).size
       past3.push({ month: m, count })
@@ -507,7 +581,7 @@ export default function App() {
     setStreakModalData({ monthKg: Math.round(monthKg), monthPRs, bestWorkout, bestImprovement, past3 })
   }
 
-  useEffect(() => { const s = document.createElement('style'); s.textContent = CSS_ALL; document.head.appendChild(s); return () => document.head.removeChild(s) }, [])
+
 
   useEffect(() => {
     document.body.style.background = settings.theme === 'light' ? '#f2f2f7' : '#000'
@@ -529,7 +603,6 @@ export default function App() {
   // Незавершённая тренировка хранится на устройстве: если вкладку выгрузило или страница
   // перезагрузилась, подходы не теряются. После сохранения тренировки черновик удаляется.
   useEffect(() => {
-    draftReadyRef.current = false
     if (!user) return
     try {
       const raw = localStorage.getItem('gymBroDraft_' + user.id)
@@ -540,61 +613,36 @@ export default function App() {
         if (draft.note) { setWorkoutNote(draft.note); setWorkoutNoteOpen(true) }
         setWorkoutStarted(true)
         setDraftRestored(true)
-        restoredDraftRef.current = true
         setTimeout(() => setDraftRestored(false), 3500)
       } else {
         // no draft for this account: never keep another account's workout in progress
         setWorkoutExercises([]); setWorkoutStarted(false)
       }
-    } catch {}
-    draftReadyRef.current = true
+    } catch {
+      setSaveError(isEn() ? 'Cannot read draft' : 'Не удалось прочитать черновик')
+      return
+    }
+    setDraftReady(true)
   }, [user])
 
   useEffect(() => {
-    if (!user || !draftReadyRef.current) return
+    if (!draftReady) return
     try {
       const key = 'gymBroDraft_' + user.id
       if (workoutExercises.length) localStorage.setItem(key, JSON.stringify({ date: workoutDate, exercises: workoutExercises, note: workoutNote, savedAt: Date.now() }))
       else localStorage.removeItem(key)
-    } catch {}
-  }, [workoutExercises, workoutDate, workoutNote, user])
-
-  // A restored draft that is already in the database (saved earlier, then the draft came back) is dropped,
-  // so pressing «Save» again can't duplicate the workout.
-  useEffect(() => {
-    if (!restoredDraftRef.current || !allRows) return
-    restoredDraftRef.current = false
-    const filledEx = workoutExercises.filter(ex => ex.sets.some(st => setFilled(st, EXERCISE_TYPE[ex.name] || 'light')))
-    if (!filledEx.length) return
-    const saved = filledEx.every(ex => {
-      const key = normalizeName(exSaveName(ex)), n = ex.sets.filter(st => setFilled(st, EXERCISE_TYPE[ex.name] || 'light')).length
-      return allRows.some(w => w.workout_date === workoutDate && normalizeName(w.exercises?.name) === key && (w.sets || []).length === n)
-    })
-    if (saved) {
-      setWorkoutExercises([]); setWorkoutStarted(false); setWorkoutNote(''); setWorkoutNoteOpen(false); setDraftRestored(false)
-      try { localStorage.removeItem('gymBroDraft_' + user.id) } catch {}
+    } catch {
+      setSaveError(isEn() ? 'Draft not saved on this device' : 'Черновик не сохранён на устройстве')
     }
-  }, [allRows, workoutExercises]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Auth listener. Supabase fires several events on start (INITIAL_SESSION, TOKEN_REFRESHED…)
-  // with a new user object each time — keep the same object while the user id is unchanged,
-  // otherwise every [user] effect refetches its data 2–3 times.
-  useEffect(() => {
-    const applySession = (session) => {
-      const next = session?.user ?? null
-      setUser(prev => (prev && next && prev.id === next.id) ? prev : next)
-    }
-    supabase.auth.getSession().then(({ data: { session } }) => applySession(session))
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => applySession(session))
-    return () => subscription.unsubscribe()
-  }, [])
+  }, [workoutExercises, workoutDate, workoutNote, user, draftReady])
 
   // Load favorites from supabase when user logs in
   useEffect(() => {
     if (!user) return
     const initKey = 'gbFavsInit_' + user.id
     supabase.from('favorites').select('exercise_name').eq('user_id', user.id)
-      .then(async ({ data }) => {
+      .then(async ({ data, error }) => {
+        if (error || !data) return
         const initialized = localStorage.getItem(initKey)
         if (data && data.length > 0) {
           setFavorites(data.map(r => r.exercise_name))
@@ -633,19 +681,11 @@ export default function App() {
     if (prs.length > 0 && !chartEx) setChartEx(prs[0][0])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prs])
-
   useEffect(() => {
-    async function load() {
-      if (!user) return
-      const thisM = localDateStr(new Date()).slice(0,7)
-      const { data: wDates } = await supabase.from('workouts').select('workout_date').eq('user_id', user.id).gte('workout_date', thisM + '-01')
-      if (!wDates) return
-      // workouts still waiting in the offline queue count too
-      const monthCount = new Set([...wDates.map(w => w.workout_date), ...queue.map(j => j.date).filter(d => d.startsWith(thisM))]).size
-      setStreak(monthCount)
-    }
-    load()
-  }, [dataVersion, user, queue.length]) // eslint-disable-line react-hooks/exhaustive-deps
+    const month = localDateStr(new Date()).slice(0,7)
+    setStreak(new Set([...(allRows || []).map(w => w.workout_date), ...queue.map(j => j.date)]
+      .filter(date => date.startsWith(month))).size)
+  }, [allRows, queue])
 
   useEffect(() => {
     async function loadPlans() {
@@ -665,50 +705,18 @@ export default function App() {
     loadPlans()
   }, [user, dataVersion])
 
-  // История за последние 12 месяцев. Раньше был limit(200) записей (= упражнений),
-  // что давало лишь ~4–5 месяцев. Грузим порциями, т.к. Supabase отдаёт максимум 1000 строк за запрос.
+  // One paginated snapshot for history, records, calendar, graphs and volume.
+  const history = allRows || []
+  const monthKey = localDateStr(new Date()).slice(0, 7)
+  const stats = useMemo(() => allRows && summarize(allRows, monthKey), [allRows, monthKey])
+  const calData = useMemo(() => summarize(allRows || [], `${calYear}-${String(calMonth+1).padStart(2,'0')}`).byDay,
+    [allRows, calYear, calMonth])
   useEffect(() => {
-    // нужна и на «Прогрессе» — карта мышц считается по истории
-    if ((tab !== 'history' && tab !== 'progress') || !user) return
-    let cancelled = false
-    const since = new Date(); since.setDate(1); since.setMonth(since.getMonth() - 11)
-    const sinceStr = `${since.getFullYear()}-${String(since.getMonth()+1).padStart(2,'0')}-01`
-    const PAGE = 1000
-    ;(async () => {
-      const all = []
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase.from('workouts').select('id,workout_date,exercises(name),sets(*)')
-          .eq('user_id', user.id).gte('workout_date', sinceStr)
-          .order('workout_date', { ascending: false }).order('id', { ascending: false })
-          .range(from, from + PAGE - 1)
-        if (error || !data) break
-        all.push(...data)
-        if (data.length < PAGE) break
-      }
-      if (!cancelled) setHistory(all)
-    })()
-    return () => { cancelled = true }
-  }, [tab, dataVersion, user])
+    const refresh = () => setDataVersion(v => v + 1)
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [])
 
-  useEffect(() => {
-    if (tab !== 'progress' || !user) return
-    async function load() {
-      const wData = await fetchAllRows(() => supabase.from('workouts').select('id,workout_date').eq('user_id', user.id).order('id'))
-      const totalW = new Set(wData.map(w => w.workout_date)).size
-      const thisM = localDateStr(new Date()).slice(0,7)
-      const monthW = new Set(wData.filter(w => w.workout_date.startsWith(thisM)).map(w => w.workout_date)).size
-      const monthIds = wData.filter(w=>w.workout_date.startsWith(thisM)).map(w=>w.id).filter(Boolean)
-      let monthKg = 0
-      if (monthIds.length > 0) {
-        const { data: sData } = await supabase.from('sets').select('weight,reps,workout_id').gt('weight',0).gt('reps',0).in('workout_id', monthIds)
-        monthKg = (sData||[]).reduce((s,r)=>s+r.weight*r.reps, 0)
-      }
-      setStats({ totalW, monthW, monthKg })
-    }
-    let cancelled = false
-    load()
-    return () => { cancelled = true }
-  }, [tab, user, dataVersion])
 
   // All-time records. Loaded on sign-in (not only on Progress) so the workout screen can spot a new record live.
   useEffect(() => {
@@ -731,91 +739,55 @@ export default function App() {
       setPrs(Object.entries(map).sort((a,b) => (order[a[1].metric] - order[b[1].metric]) || (b[1].value - a[1].value)))
     }
     async function load() {
-      // Offline-first: show the copy saved on the phone right away, then refresh it from the database.
-      if (!rowsHydratedRef.current) {
-        rowsHydratedRef.current = true
-        try { const c = JSON.parse(localStorage.getItem(cacheKey) || 'null'); if (Array.isArray(c) && !cancelled) applyRows(c) } catch {}
+      if (dataVersion === 0) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null')
+          if (Array.isArray(cached) && !cancelled) applyRows(cached)
+        } catch {}
       }
       // Рекорды по всей истории. Каждая вариация («Жим лёжа (Узкий)») — отдельный рекорд, как и на графике.
       // Record for weight exercises = best estimated 1RM (100×5 beats 100×1); plank — time, ab wheel — reps.
       try {
         const pData = await fetchAllRows(() => supabase.from('workouts').select('id,workout_date,exercises(name),sets(*)').eq('user_id', user.id).order('id'), { strict: true })
         if (cancelled) return
-        applyRows(pData)
+        setRowsFailed(false); applyRows(pData)
         try { localStorage.setItem(cacheKey, JSON.stringify(pData)) } catch {}
-      } catch {} // no connection: keep the cached rows
+      } catch { if (!cancelled) setRowsFailed(true) }
     }
     load()
     return () => { cancelled = true }
   }, [user, dataVersion])
 
   useEffect(() => {
-    if (tab !== 'progress' || !user) return
-    async function load() {
-      const start = `${calYear}-${String(calMonth+1).padStart(2,'0')}-01`
-      const end = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${new Date(calYear,calMonth+1,0).getDate()}`
-      const { data } = await supabase.from('workouts').select('workout_date,sets(weight,reps)').eq('user_id', user.id).gte('workout_date',start).lte('workout_date',end)
-      const map = {}
-      data?.forEach(w => { const d=Number(w.workout_date.slice(8,10)); if(!map[d]) map[d]=0; w.sets?.forEach(s => { if(s.weight>0&&s.reps>0) map[d]+=s.weight*s.reps }) })
-      setCalData(map)
-    }
-    load()
-  }, [tab, calYear, calMonth, user, dataVersion])
-
-  useEffect(() => {
-    if (!chartEx || tab !== 'progress' || !user) return
-    async function load() {
-      // График строится ровно по выбранному упражнению, как и рекорд: «Жим лёжа» и «Жим лёжа (Узкий)» — разные.
-      // Старые и английские названия в базе распознаются через normalizeName.
-      const metric = exMetric(chartEx)
-      const byDate = {}
-      const allEx = await fetchAllRows(() => supabase.from('exercises').select('id,name').order('id'))
-      const exIds = allEx.filter(e => normalizeName(e.name) === chartEx).map(e => e.id)
-      if (exIds.length) {
-        const rows = await fetchAllRows(() => supabase.from('workouts').select('id,workout_date,sets(weight,reps,time_sec)')
-          .in('exercise_id', exIds).eq('user_id', user.id).order('id'))
-        rows.forEach(w => {
-          const { best, value } = bestSet(w.sets, metric)
-          if (!best) return
-          const cur = byDate[w.workout_date]
-          if (!cur || value > cur.orm) byDate[w.workout_date] = { ...cur, orm: value, best }
-          if (metric === 'weight') {
-            const r = bestSet(w.sets, 'e1rm')
-            const c = byDate[w.workout_date]
-            if (r.best && (!c.e1 || r.value > c.e1)) byDate[w.workout_date] = { ...c, e1: r.value, e1best: r.best }
-          }
-        })
+    if (!chartEx || tab !== 'progress') return
+    const metric = exMetric(chartEx)
+    const byDate = {}
+    const rows = (allRows || []).filter(w => normalizeName(w.exercises?.name) === chartEx)
+    rows.forEach(w => {
+      const { best, value } = bestSet(w.sets, metric)
+      if (!best) return
+      const cur = byDate[w.workout_date]
+      if (!cur || value > cur.orm) byDate[w.workout_date] = { ...cur, orm: value, best }
+      if (metric === 'weight') {
+        const r = bestSet(w.sets, 'e1rm')
+        const c = byDate[w.workout_date]
+        if (r.best && (!c.e1 || r.value > c.e1)) byDate[w.workout_date] = { ...c, e1: r.value, e1best: r.best }
       }
-      if (cancelled) return
-      const pts = Object.entries(byDate).sort(([a],[b])=>a.localeCompare(b)).map(([date,{orm,best,e1,e1best}])=>({
-        val: isCardio(chartEx) && metric === 'time' ? Math.round(orm / 6) / 10 : parseFloat(orm.toFixed(1)),
-        e1rm: e1 ? parseFloat(e1.toFixed(1)) : null,
-        e1Weight: e1best?.weight || 0,
-        e1Reps: e1best?.reps || 0,
-        metric,
-        date,
-        label: new Date(date+'T12:00:00').toLocaleDateString(locale(),{day:'numeric',month:'short'}),
-        bestWeight: best.weight || 0,
-        bestReps: best.reps || 0,
-        bestTimeSec: best.time_sec || 0,
-      })).filter(p=>p.val>0)
-      setChartData(pts)
-    }
-    let cancelled = false
-    load()
-    return () => { cancelled = true }
-  }, [chartEx, tab, user, dataVersion])
-
-  useEffect(() => {
-    if (!selectedEx || !user) return
-    async function load() {
-      let { data: ex } = await supabase.from('exercises').select('id').eq('name',selectedEx).order('id').limit(1).maybeSingle()
-      if (!ex) { setLastSession(null); return }
-      const { data } = await supabase.from('workouts').select('workout_date,sets(*)').eq('exercise_id',ex.id).eq('user_id', user.id).order('workout_date',{ascending:false}).limit(1).maybeSingle()
-      setLastSession(data || null)
-    }
-    load()
-  }, [selectedEx, user])
+    })
+    const pts = Object.entries(byDate).sort(([a],[b])=>a.localeCompare(b)).map(([date,{orm,best,e1,e1best}])=>({
+      val: isCardio(chartEx) && metric === 'time' ? Math.round(orm / 6) / 10 : parseFloat(orm.toFixed(1)),
+      e1rm: e1 ? parseFloat(e1.toFixed(1)) : null,
+      e1Weight: e1best?.weight || 0,
+      e1Reps: e1best?.reps || 0,
+      metric,
+      date,
+      label: new Date(date+'T12:00:00').toLocaleDateString(locale(),{day:'numeric',month:'short'}),
+      bestWeight: best.weight || 0,
+      bestReps: best.reps || 0,
+      bestTimeSec: best.time_sec || 0,
+    })).filter(p=>p.val>0)
+    setChartData(pts)
+  }, [chartEx, tab, allRows, settings.language])
 
   useEffect(() => {
     if (timerSecs === null || timerPaused) { clearInterval(timerRef.current); return }
@@ -851,28 +823,14 @@ export default function App() {
       }
     }
   }, [favorites, user])
-  const addExToWorkout = useCallback(async (name) => {
+  const addExToWorkout = useCallback((name) => {
     setShowExModal(false)
     setModalSearch('')
     const grip = getDefaultVariant(name)
     const tempId = Date.now()
     // Add immediately — optimistic UI (no lag)
-    setWorkoutExercises(prev => [...prev, { tempId, name, grip, open: true, lastSession: null, sets: [{ weight: 0, reps: 0 }] }])
-    // Load last session in background
-    try {
-      const [{ data: exDbExact }, { data: exDbGrip }] = await Promise.all([
-        supabase.from('exercises').select('id').eq('name', name),
-        supabase.from('exercises').select('id').ilike('name', `${name} (%)`)
-      ])
-      const allExIds = [...(exDbExact||[]), ...(exDbGrip||[])].map(e => e.id)
-      if (allExIds.length) {
-        const { data: lastW } = await supabase.from('workouts').select('workout_date,sets(*)').in('exercise_id', allExIds).eq('user_id', user.id).order('workout_date',{ascending:false}).limit(1).single()
-        if (lastW) {
-          setWorkoutExercises(prev => prev.map(e => e.tempId === tempId ? {...e, lastSession: lastW} : e))
-        }
-      }
-    } catch {}
-  }, [user])
+    setWorkoutExercises(prev => [...prev, { tempId, name, grip, open: true, sets: [{ weight: 0, reps: 0 }] }])
+  }, [])
 
   const getProgressStep = (planType, exName, isBase) => {
     const legEx = ['Приседания','Жим ногами','Становая тяга']
@@ -906,6 +864,7 @@ export default function App() {
         continue
       }
       const completedSets = completedMap[ex.name] || 0
+      if (!(ex.name in completedMap) || !liftedMap[ex.name]) continue
       const allCompleted = completedSets >= ex.sets
       let newWeight = pw.working_weight
       const step = getProgressStep(plan.plan_type, ex.name, ex.isBase)
@@ -936,13 +895,15 @@ export default function App() {
     const fresh = {}
     for (const u of updates) {
       fresh[`${u.plan_id}:${u.exercise_name}`] = u.working_weight
-      await supabase.from('plan_weights').update({ working_weight: u.working_weight, last_rating: u.last_rating, updated_at: new Date().toISOString() })
+      const { error } = await supabase.from('plan_weights').update({ working_weight: u.working_weight, last_rating: u.last_rating, updated_at: new Date().toISOString() })
         .eq('user_id', user.id).eq('plan_id', u.plan_id).eq('exercise_name', u.exercise_name)
+      if (error) throw error
     }
 
     setPlanWeights(prev => { const next = { ...prev }; Object.entries(fresh).forEach(([k, w]) => { if (next[k]) next[k] = { ...next[k], working_weight: w } }); return next })
     const nextDay = (plan.current_day % plan.total_days) + 1
-    await supabase.from('workout_plans').update({ current_day: nextDay, workout_count: plan.workout_count + 1 }).eq('id', plan.id)
+    const { error } = await supabase.from('workout_plans').update({ current_day: nextDay, workout_count: plan.workout_count + 1 }).eq('id', plan.id)
+    if (error) throw error
     setActivePlans(prev => prev.map(p => p.id === plan.id ? { ...p, current_day: nextDay, workout_count: p.workout_count + 1 } : p))
     return changes
   }
@@ -952,7 +913,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return
     let cancelled = false
-    achSeenRef.current = undefined; setAchReady(false); setAllRows(null)
+    achSeenRef.current = undefined; setAchReady(false)
     ;(async () => {
       let md = user.user_metadata || {}
       try { const { data } = await supabase.auth.getUser(); if (data?.user?.user_metadata) md = data.user.user_metadata } catch {}
@@ -1063,9 +1024,8 @@ export default function App() {
   // ── Training plans ──────────────────────────────────────────────────────
   // Heaviest weight of the latest session of an exercise (all grips) — a starting weight for plan sets
   const lastWorkingWeight = (name) => {
-    const rows = (allRows || []).filter(w => baseExName(normalizeName(w.exercises?.name)) === name)
-    if (!rows.length) return { weight: 0, session: null }
-    const last = rows.reduce((a, b) => (b.workout_date > a.workout_date ? b : a))
+    const last = previousSession(allRows, name, localDateStr(new Date()))
+    if (!last) return { weight: 0, session: null }
     return { weight: Math.max(0, ...(last.sets || []).filter(x => x.reps > 0).map(x => x.weight || 0)), session: last }
   }
   // Load a day of a plan into today's workout and open the workout screen
@@ -1090,7 +1050,7 @@ export default function App() {
         // weight is filled in, reps are left for the user: a set counts only once it was really done
         const ty = EXERCISE_TYPE[ex.name] || 'light'
         const sets = Array.from({ length: ex.sets }, () => ({ weight: ty === 'timed' ? 0 : wt, reps: 0, done: false }))
-        return { tempId: Date.now() + Math.random(), name: ex.name, grip: getDefaultVariant(ex.name), open: false, lastSession: hist.session, sets,
+        return { tempId: Date.now() + Math.random(), name: ex.name, grip: getDefaultVariant(ex.name), open: false, sets,
           planId: plan.id, isBase: ex.isBase, target: { sets: ex.sets, reps: ex.reps, weight: wt } }
       }))
       if (newExercises[0]) newExercises[0].open = true
@@ -1124,8 +1084,7 @@ export default function App() {
     setActivePlans(prev => prev.filter(p => p.id !== plan.id))
   }
 
-  // Insert sets. Cardio distance / calories go to columns added by the 20261017 migration: zero values are
-  // left out, and if the columns don't exist yet the sets are saved without them (time is kept).
+  // Do not silently discard distance and calories on a failed insert.
   const insertSets = async (rows) => {
     const clean = rows.map(r => {
       const x = { ...r }
@@ -1133,11 +1092,7 @@ export default function App() {
       if (!(Number(x.calories) > 0)) delete x.calories
       return x
     })
-    let res = await supabase.from('sets').insert(clean)
-    if (res.error && clean.some(r => 'distance_km' in r || 'calories' in r) && /distance_km|calories|PGRST204/.test(`${res.error.code} ${res.error.message}`)) {
-      res = await supabase.from('sets').insert(clean.map(({ distance_km, calories, ...r }) => r))
-    }
-    return res
+    return supabase.from('sets').insert(clean)
   }
 
   // One exercise of a workout → database: the exercise name row, the workout row and its sets.
@@ -1161,12 +1116,24 @@ export default function App() {
 
   // ── Offline queue: workouts saved without a connection wait on the phone and are sent later ──
   const queueKey = () => 'gymBroQueue_' + user.id
-  const readQueue = () => { try { const q = JSON.parse(localStorage.getItem(queueKey()) || '[]'); return Array.isArray(q) ? q : [] } catch { return [] } }
-  const writeQueue = (q) => { try { if (q.length) localStorage.setItem(queueKey(), JSON.stringify(q)); else localStorage.removeItem(queueKey()) } catch {} setQueue([...q]) }
+  const readQueue = () => {
+    const q = JSON.parse(localStorage.getItem(queueKey()) || '[]')
+    if (!Array.isArray(q)) throw new Error('Invalid offline queue')
+    return q
+  }
+  const writeQueue = q => {
+    if (q.length) localStorage.setItem(queueKey(), JSON.stringify(q))
+    else localStorage.removeItem(queueKey())
+    setQueue([...q])
+  }
   const flushingRef = useRef(false)
   const flushQueue = async () => {
-    if (!user || flushingRef.current || !navigator.onLine) return
-    const q = readQueue()
+    if (!user || savingRef.current || flushingRef.current || !navigator.onLine) return
+    let q
+    try { q = readQueue() } catch {
+      setSaveError(isEn() ? 'Cannot read offline queue' : 'Не удалось прочитать очередь тренировок')
+      return
+    }
     if (!q.length) return
     flushingRef.current = true; setQueueSending(true)
     let sent = false
@@ -1184,17 +1151,21 @@ export default function App() {
           if (await saveNotes([job.date], { kind: cur?.kind || 'note', body_part: cur?.body_part || null, text: text.slice(0, 500) })) job.noteDone = true
         }
       }
-    } catch {} // the connection dropped again: the rest waits for the next try
-    writeQueue(q.filter(j => j.items.some(i => !i.done) || (j.note && !j.noteDone)))
-    flushingRef.current = false; setQueueSending(false)
+    } catch { /* retry pending items when connectivity returns */ }
+    try {
+      writeQueue(q.filter(j => j.items.some(i => !i.done) || (j.note && !j.noteDone)))
+    } catch {
+      setSaveError(isEn() ? 'Could not update offline storage' : 'Не удалось обновить очередь на устройстве')
+    } finally {
+      flushingRef.current = false; setQueueSending(false)
+    }
     if (sent) setDataVersion(v => v + 1)
   }
   const flushRef = useRef(flushQueue)
   flushRef.current = flushQueue
 
   const saveWorkout = async () => {
-    if (!workoutExercises.length) return
-    if (savingRef.current) return
+    if (!canSave(workoutExercises) || flushingRef.current || savingRef.current) return
     savingRef.current = true
     setSaving(true); setSaveError(null)
     // Every Supabase call is checked: exercises that failed stay on screen (and in the draft) so the
@@ -1224,8 +1195,12 @@ export default function App() {
     }
     const noteToSave = workoutNote.trim()
     if (offline.length) {
-      writeQueue([...readQueue(), { id: Date.now(), date: workoutDate, items: offline.map(o => ({ saveName: o.saveName, rows: o.rows })), note: failed.length ? '' : noteToSave }])
-      offline.forEach(o => savedItems.add(o.exItem))
+      try {
+        writeQueue([...readQueue(), { id: Date.now(), date: workoutDate, items: offline.map(o => ({ saveName: o.saveName, rows: o.rows })), note: failed.length ? '' : noteToSave }])
+        offline.forEach(o => savedItems.add(o.exItem))
+      } catch {
+        failed.push(...offline.map(o => o.exItem))
+      }
     }
     savingRef.current = false
     setSaving(false)
@@ -1245,7 +1220,7 @@ export default function App() {
     if (offline.length) {
       // saved on the phone: count this workout of the month locally and say it will be sent later
       const m = workoutDate.slice(0, 7), thisM = localDateStr(new Date()).slice(0, 7)
-      const monthCount = new Set([...(allRows || []).map(w => w.workout_date), ...readQueue().map(j => j.date)].filter(d => d.startsWith(thisM))).size
+      const monthCount = new Set([...(allRows || []).map(w => w.workout_date), ...queue.map(j => j.date), workoutDate].filter(d => d.startsWith(thisM))).size
       if (m === thisM) setStreak(monthCount)
       setStreakAlert({ type: 'month', count: monthCount, msg: t('Нет интернета — тренировка сохранена на телефоне и отправится, когда появится связь') })
       setTimeout(() => setStreakAlert(null), 6000)
@@ -1261,13 +1236,14 @@ export default function App() {
     try {
       const thisM2 = localDateStr(new Date()).slice(0,7)
       const { data: sessData } = await supabase.from('workouts').select('workout_date').eq('user_id', user.id).gte('workout_date', thisM2 + '-01')
-      const monthCount = new Set((sessData || []).map(w => w.workout_date)).size
+      if (!sessData) throw new Error('Month unavailable')
+      const monthCount = new Set(sessData.map(w => w.workout_date).filter(d => d.startsWith(thisM2))).size
       setStreak(monthCount)
       setStreakAlert({ type: 'month', count: monthCount, msg: getMotivation(monthCount) })
       setTimeout(() => setStreakAlert(null), 4500)
     } catch {}
     // Check if any plan exercises were in this workout
-    const planEx = finished.find(e => e.planId)
+    const planEx = finished.find(e => e.planId && canSave([e]))
     if (planEx) {
       const plan = activePlans.find(p => p.id === planEx.planId)
       if (plan) {
@@ -1277,33 +1253,37 @@ export default function App() {
       }
     }
   }
-
-  const deleteWorkout = async (workoutId) => {
-    if (!window.confirm(t('Удалить это упражнение из тренировки?'))) return
-    await supabase.from('sets').delete().eq('workout_id', workoutId)
-    await supabase.from('workouts').delete().eq('id', workoutId)
-    setDataVersion(v => v + 1)
+  const removeWorkouts = async workouts => {
+    try {
+      for (const { id } of workouts) {
+        const setsResult = await supabase.from('sets').delete().eq('workout_id', id)
+        if (setsResult.error) throw setsResult.error
+        const result = await supabase.from('workouts').delete().eq('user_id', user.id).eq('id', id).select('id').single()
+        if (result.error || !result.data) throw result.error || new Error('Delete failed')
+      }
+    } catch {
+      setSaveError(isEn() ? 'Deletion incomplete. Check history.' : 'Удаление не завершено. Проверь историю.')
+    } finally { setDataVersion(v => v + 1) }
   }
 
-  const deleteDay = async (date, workouts) => {
-    if (!window.confirm(t('Удалить тренировку за {date}?',{date}))) return
-    const ids = workouts.map(w => w.id)
-    for (const id of ids) {
-      await supabase.from('sets').delete().eq('workout_id', id)
-      await supabase.from('workouts').delete().eq('id', id)
-    }
-    setDataVersion(v => v + 1)
+  const deleteWorkout = workoutId => {
+    if (window.confirm(t('Удалить это упражнение из тренировки?'))) return removeWorkouts([{id: workoutId}])
+  }
+
+  const deleteDay = (date, workouts) => {
+    if (window.confirm(t('Удалить тренировку за {date}?',{date}))) return removeWorkouts(workouts)
   }
 
   const copyDay = async (date, workouts) => {
-    try { await navigator.clipboard.writeText(buildCopyText(date, workouts, notes[date])) } catch {}
+    try { await navigator.clipboard.writeText(buildCopyText(date, workouts, notes[date])) }
+    catch { setSaveError(isEn() ? 'Copy failed' : 'Не удалось скопировать тренировку'); return }
     setCopiedDay(date); setTimeout(() => setCopiedDay(null), 2000)
   }
 
   const openCalDay = async (day) => {
     const dateStr = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
     const trained = calData[day] !== undefined
-    const { data } = trained ? await supabase.from('workouts').select('id,exercises(name),sets(*)').eq('workout_date',dateStr).eq('user_id', user.id) : { data: [] }
+    const data = history.filter(w => w.workout_date === dateStr)
     if (!trained && !notes[dateStr]) { setNoteModal(dateStr); return } // empty day → straight to a new note
     setCalDayModal({ date: dateStr, workouts: data || [] })
   }
@@ -1312,11 +1292,11 @@ export default function App() {
   const saveEdit = async (changes) => {
     let ok = true
     for (const { workoutId, sets: newSets } of changes) {
-      const { error: e1 } = await supabase.from('sets').delete().eq('workout_id', workoutId)
-      if (e1) { ok = false; continue }
+
       const rows = newSets.map((s,i) => ({ workout_id:workoutId, set_no:i+1, weight:parseFloat(s.weight)||0, reps:parseInt(s.reps)||0, time_sec: s.time_sec != null ? parseFloat(s.time_sec)||0 : null,
         ...(s.cardio ? { distance_km: parseFloat(String(s.distance_km ?? '').replace(',','.'))||0, calories: parseInt(s.calories)||0 } : {}) }))
-      if (rows.length) { const { error: e2 } = await insertSets(rows); if (e2) ok = false }
+      try { await editSets(supabase, workoutId, rows) }
+      catch { ok = false; break }
     }
     setDataVersion(v => v + 1)
     if (ok) setEditModal(null)
@@ -1326,14 +1306,14 @@ export default function App() {
   const filtered = useMemo(() => {
     const q = modalSearch.toLowerCase().trim()
     if (!q) return exercises
-    return exercises.filter(e => e.name.toLowerCase().includes(q) || exName(e.name).toLowerCase().includes(q))
+    return exercises.filter(e => matchesExercise(e.name, exName(e.name), q))
   }, [exercises, modalSearch, settings.language]) // eslint-disable-line react-hooks/exhaustive-deps
   const favSet = useMemo(() => new Set(favorites), [favorites])
   // Strength and cardio are separate tabs of the add-exercise sheet; a search looks in both
   const kindFiltered = useMemo(() => modalSearch.trim() ? filtered : filtered.filter(e => isCardio(e.name) === (exModalKind === 'cardio')), [filtered, modalSearch, exModalKind])
   const favFiltered = useMemo(() => kindFiltered.filter(e => favSet.has(e.name)), [kindFiltered, favSet])
   const restFiltered = useMemo(() => kindFiltered.filter(e => !favSet.has(e.name)), [kindFiltered, favSet])
-  const grouped = history.reduce((acc,w) => { if(!acc[w.workout_date]) acc[w.workout_date]=[]; acc[w.workout_date].push(w); return acc }, {})
+
   const calMonthName = new Date(calYear,calMonth).toLocaleDateString(locale(),{month:'long',year:'numeric'})
   const firstDow = new Date(calYear,calMonth,1).getDay()
   const offset = firstDow === 0 ? 6 : firstDow - 1
@@ -1378,42 +1358,7 @@ export default function App() {
     overlayCard: isDark ? '#1c1c1e' : '#ffffff',
   }
 
-  // Loading state
-  if (user === undefined) return (
-    <div style={{minHeight:'100vh',background:'#000',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
-      <div style={{width:120,height:120,borderRadius:28,overflow:'hidden',border:'2px solid rgba(255,255,255,0.08)'}}>
-        <img src="/images/gymbro_logo.webp" alt="Gym BRO" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-      </div>
-      <div style={{fontSize:24,fontWeight:700,color:'#fff',marginTop:16,letterSpacing:1}}>Gym BRO</div>
-    </div>
-  )
 
-  // Auth screen
-  if (user === null) return (
-    <div className="auth-screen">
-      <div className="auth-card">
-        <img src="/images/gymbro_icon.png" alt="logo" className="auth-logo" onError={e=>{e.target.style.display='none'}}/>
-        <div className="auth-title">Gym BRO</div>
-        <div className="auth-sub">{authMode==='login' ? t('Войди в свой аккаунт') : t('Создай новый аккаунт')}</div>
-        {authError && <div className="auth-err">{authError}</div>}
-        <div className="auth-inp-lbl">Email</div>
-        <input className="auth-inp" type="email" placeholder={t('твой@email.com')} value={authEmail}
-          onChange={e=>setAuthEmail(e.target.value)} onKeyDown={e=>e.key==='Enter'&&handleAuth()}/>
-        <div className="auth-inp-lbl">{t('Пароль')}</div>
-        <input className="auth-inp" type="password" placeholder={t('минимум 6 символов')} value={authPassword}
-          onChange={e=>setAuthPassword(e.target.value)} onKeyDown={e=>e.key==='Enter'&&handleAuth()}/>
-        <button className="auth-btn" onClick={handleAuth} disabled={authLoading || !authEmail || !authPassword}>
-          {authLoading ? '...' : authMode==='login' ? t('Войти') : t('Зарегистрироваться')}
-        </button>
-        <div className="auth-switch">
-          {authMode==='login' ? t('Нет аккаунта?') : t('Уже есть аккаунт?')}
-          <button onClick={()=>{setAuthMode(m=>m==='login'?'register':'login');setAuthError('')}}>
-            {authMode==='login' ? t('Регистрация') : t('Войти')}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
 
   return (
     <div className="app" data-theme={settings.theme}>
@@ -1466,6 +1411,15 @@ export default function App() {
           }}><VicIcon name="gear" size={22}/></button>
         </div>
       </div>
+      {rowsFailed && (
+        <div role="alert" style={{padding:12,color:thm.text85}}>
+          {allRows
+            ? (isEn() ? 'Could not refresh. Showing saved data.' : 'Не удалось обновить историю. Показаны сохранённые данные.')
+            : (isEn() ? 'Could not load workouts.' : 'Не удалось загрузить тренировки.')}
+          <button className="set-btn" onClick={()=>setDataVersion(v=>v+1)}>{isEn() ? 'Retry' : 'Повторить'}</button>
+        </div>
+      )}
+      {!allRows && !rowsFailed && ['history','progress'].includes(tab) && <div role="status">{isEn() ? 'Loading…' : 'Загрузка…'}</div>}
       {/* Offline: no connection and/or workouts waiting to be sent */}
       {(queue.length > 0 || !online) && (() => {
         const n = queue.length, hasError = queue.some(j => j.items.some(i => i.error && !i.done))
@@ -1607,12 +1561,14 @@ export default function App() {
               {workoutExercises.map((ex, exIdx) => {
                 const isOpen = ex.open
                 const exType2 = EXERCISE_TYPE[ex.name] || 'light'
+                const previous = previousSession(allRows, normalizeName(exSaveName(ex)), workoutDate)
                 const wOpts = getWeightOptions(ex.name)
                 const rec = exRecordInfo(ex)
                 const beats = rec.pr ? rec.stored.map(st => setValue(st, rec.metric) > rec.pr.value + 1e-6) : []
                 return (
                   <div key={exIdx} style={{background:thm.card2,borderRadius:16,border:`1px solid ${thm.border}`,marginBottom:10}}>
-                    <button onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i===exIdx?{...e,open:!e.open}:e))}
+                    <div style={{display:'flex',alignItems:'center',paddingRight:10}}>
+                    <button aria-expanded={!!isOpen} onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i===exIdx?{...e,open:!e.open}:e))}
                       style={{width:'100%',background:'none',border:'none',padding:'12px 14px',display:'flex',alignItems:'center',gap:10,cursor:'pointer',textAlign:'left'}}>
                       {getExImage(ex.name)
                         ? <img src={getExImage(ex.name)} alt={ex.name} loading="lazy" decoding="async" style={{width:36,height:36,borderRadius:8,objectFit:'cover',flexShrink:0}} onError={e=>e.target.style.display='none'}/>
@@ -1623,14 +1579,15 @@ export default function App() {
                         {ex.grip && ex.grip !== getDefaultVariant(ex.name) && <span style={{fontSize:11,color:'rgba(var(--accent-rgb),0.8)',marginLeft:6,fontWeight:600}}>({ex.grip})</span>}
                       </div>
                       <span style={{fontSize:12,color:thm.text30,marginRight:4}}>{exType2==='cardio' ? (ex.sets.some(s=>setFilled(s,exType2)) ? fmtMinutes(ex.sets.reduce((a,s)=>a+(s.min||0)*60,0)) : '') : `${ex.sets.filter(s=>setFilled(s,exType2)).length} ${t('подх.')}`}</span>
-                      <button onClick={e=>{e.stopPropagation();setWorkoutExercises(prev=>prev.filter((_,i)=>i!==exIdx))}}
-                        style={{background:'rgba(255,59,48,0.1)',border:'none',borderRadius:8,padding:'4px 8px',color:'#FF453A',cursor:'pointer',fontSize:12,fontWeight:700,marginRight:4}}>✕</button>
                       <span style={{color:thm.text40,fontSize:20,display:'inline-block',transform:isOpen?'rotate(180deg)':'none',transition:'transform 0.2s',padding:'2px 8px',minWidth:32,textAlign:'center'}}>▼</span>
                     </button>
+                      <button onClick={e=>{e.stopPropagation();setWorkoutExercises(prev=>prev.filter((_,i)=>i!==exIdx))}}
+                        style={{background:'rgba(255,59,48,0.1)',border:'none',borderRadius:8,padding:'4px 8px',color:'#FF453A',cursor:'pointer',fontSize:12,fontWeight:700,marginRight:4}}>✕</button>
+                    </div>
                     {isOpen && (
                       <div style={{padding:'0 14px 14px'}}>
                         {ex.target && (() => {
-                          const doneN = ex.sets.filter(s=>setFilled(s,exType2)).length
+                          const doneN = completedTargets(ex, exType2)
                           const reached = doneN >= ex.target.sets
                           return (
                             <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,marginBottom:10,padding:'8px 10px',borderRadius:10,background:'rgba(var(--accent-rgb),0.1)',border:'1px solid rgba(var(--accent-rgb),0.25)'}}>
@@ -1647,13 +1604,13 @@ export default function App() {
                             <span>{t('Осторожно: травма ({part}) {date}. Работай легче и без боли.', { part: t(w.part.label).toLowerCase(), date: new Date(w.date+'T12:00:00').toLocaleDateString(locale(),{day:'numeric',month:'short'}).replace('.','') })}</span>
                           </div>
                         ))}
-                        {ex.lastSession && (
+                        {previous && (
                           <div style={{fontSize:12,color:thm.text35,marginBottom:10,padding:'7px 10px',background:thm.card2,borderRadius:8}}>
-                            💡 {t('Прошлый раз:')} {ex.lastSession.sets?.sort((a,b)=>a.set_no-b.set_no).slice(-3).map(x=>setChip(x, ex.name)).join(' · ')}
+                            💡 {t('Прошлый раз:')} {[...(previous.sets || [])].sort((a,b)=>a.set_no-b.set_no).slice(-3).map(x=>setChip(x, ex.name)).join(' · ')}
                           </div>
                         )}
                         {rec.pr && (
-                          <div style={{fontSize:12,color:thm.text35,marginTop:ex.lastSession?-4:0,marginBottom:10,padding:'0 10px'}}>
+                          <div style={{fontSize:12,color:thm.text35,marginTop:previous?-4:0,marginBottom:10,padding:'0 10px'}}>
                             🏆 {t('Рекорд:')} {exType2==='cardio' ? fmtMinutes(rec.pr.time_sec) : fmtRecordSet(rec.metric, rec.pr, rec.pr.value)}
                           </div>
                         )}
@@ -1757,7 +1714,7 @@ export default function App() {
                 </div>
               )}
               {workoutExercises.length > 0 && (
-                <button className={`save-btn${saved?' done':''}`} onClick={saveWorkout} disabled={saving || saved}>
+                <button className={`save-btn${saved?' done':''}`} onClick={saveWorkout} disabled={saving || saved || queueSending || !canSave(workoutExercises)}>
                   {saved ? t('✅ Сохранено!') : saving ? t('⏳ Сохранение...') : t('💾 Сохранить тренировку ({n} упр.)',{n:workoutExercises.length})}
                 </button>
               )}
@@ -1775,17 +1732,17 @@ export default function App() {
         </div>
       )}
 
-      {tab === 'history' && (
+      {tab === 'history' && allRows && (
         <HistoryView history={history} allRows={allRows} month={historyMonth} setMonth={setHistoryMonth} year={historyYear} setYear={setHistoryYear}
           openDays={openDays} setOpenDays={setOpenDays} copiedDay={copiedDay} onCopy={copyDay}
           onEdit={(date, ws) => setEditModal({ date, workouts: ws.map(w => ({ ...w, sets: w.sets ? [...w.sets] : [] })) })}
           onDeleteDay={deleteDay} onDeleteExercise={deleteWorkout} setChip={setChip} thm={thm} isDark={isDark}/>
       )}
 
-      {tab === 'progress' && (() => {
+      {tab === 'progress' && allRows && (() => {
         // Compute muscle scores
-        const daysAgoDate = localDateStr(new Date(Date.now() - musclePeriod*24*60*60*1000))
-        const recentHistory = history.filter(w => w.workout_date >= daysAgoDate)
+        const daysAgoDate = localDateStr(periodStart(new Date(), musclePeriod))
+        const recentHistory = history.filter(w => w.workout_date >= daysAgoDate && w.workout_date <= todayStr)
         const muscleScores = calcAnatomyLoad(recentHistory, musclePeriod)
         return (
         <div className="section">
@@ -2036,10 +1993,10 @@ export default function App() {
         const allExNames = Object.keys(EXERCISE_IMAGES)
         const filtered = allExNames.filter(name => {
           const primaryMuscles = EXERCISE_MUSCLES[name]?.primary || []
-          if (exTabFilter === 'favorites') return favorites.includes(name) && (name.toLowerCase().includes(exTabSearch.toLowerCase()) || exName(name).toLowerCase().includes(exTabSearch.toLowerCase()))
+          if (exTabFilter === 'favorites') return favorites.includes(name) && (matchesExercise(name, exName(name), exTabSearch))
           // Strength (all / a muscle group) never lists cardio; the Cardio segment lists only cardio
           const matchesFilter = exTabFilter === 'cardio' ? isCardio(name) : !isCardio(name) && (exTabFilter === 'all' || (MUSCLE_FILTER_MAP[exTabFilter] || []).some(m => primaryMuscles.includes(m)))
-          const matchesSearch = name.toLowerCase().includes(exTabSearch.toLowerCase()) || exName(name).toLowerCase().includes(exTabSearch.toLowerCase())
+          const matchesSearch = matchesExercise(name, exName(name), exTabSearch)
           return matchesFilter && matchesSearch
         }).sort((a,b) => {
             const ea = exIndex.get(a), eb = exIndex.get(b)
@@ -2433,14 +2390,17 @@ export default function App() {
                             if (ex.planId === pendingRatingPlan.id) {
                               const ty = EXERCISE_TYPE[ex.name] || 'light'
                               const done = ex.sets.filter(s => setFilled(s, ty))
-                              completedMap[ex.name] = done.length
-                              liftedMap[ex.name] = Math.max(0, ...done.map(s => s.weight || 0))
+                            completedMap[ex.name] = completedTargets(ex, ty)
+                              liftedMap[ex.name] = ty === 'timed' ? 0 : Math.max(0, ...done.map(s => s.weight || 0))
                             }
                           }
                           try {
                             const changes = await applyProgression(pendingRatingPlan, r.key, completedMap, liftedMap)
                             if (changes?.length) { setPlanNotice(changes); setTimeout(() => setPlanNotice(null), 9000) }
-                          } catch {}
+                          } catch {
+                            setDataVersion(v => v + 1)
+                            setSaveError(isEn() ? 'Workout saved. Check plan progression.' : 'Тренировка сохранена. Не удалось полностью обновить программу.')
+                          }
                           setShowRatingModal(false)
                           setPendingRatingPlan(null)
                           ratingExercisesRef.current = []

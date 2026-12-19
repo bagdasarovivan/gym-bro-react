@@ -147,8 +147,6 @@ export const VARIANTS_EN = {
   'Сидя': 'Seated',
   'Вперёд': 'Forward',
   'Назад': 'Reverse',
-  'Со штангой': 'Barbell',
-  'С гантелями': 'Dumbbells',
   'Двумя ногами': 'Both legs',
   'Одной ногой': 'Single leg',
   'Поочерёдно': 'Alternating',

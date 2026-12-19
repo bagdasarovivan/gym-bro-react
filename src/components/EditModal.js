@@ -1,8 +1,10 @@
+import { validEdit } from '../utils/diary'
+import { baseExName } from '../utils/records'
 /* eslint-disable no-unused-vars */
 import { useState } from 'react'
 import { EXERCISE_TYPE, isCardio, normalizeName } from '../data/exerciseCatalog'
 import { formatDateShort } from '../utils/format'
-import { dispW, exName, t, toKg, wUnit } from '../i18n'
+import { isEn, dispW, exName, t, toKg, wUnit } from '../i18n'
 
 export function EditModal({ data, onClose, onSave }) {
   const [workouts, setWorkouts] = useState(data.workouts.map(w => ({
@@ -21,11 +23,15 @@ export function EditModal({ data, onClose, onSave }) {
   const toStored = (s) => s.cardio
     ? { cardio: true, weight: '0', reps: '0', time_sec: String(Math.round((Number(String(s.min).replace(',', '.')) || 0) * 60)), distance_km: s.distance_km, calories: s.calories }
     : ({ ...s, weight: String(s.weight === s.origW && s.origKg != null ? s.origKg : toKg(Number(String(s.weight).replace(',','.')) || 0)) })
+  const invalid = changed.some(w => !w.editSets.length || w.editSets.some(s =>
+    !validEdit(s.cardio ? toStored(s) : s, EXERCISE_TYPE[baseExName(normalizeName(w.exercises?.name))])))
   const saveAll = async () => {
+    if (invalid || saving) return
     if (!changed.length) { onClose(); return }
     setSaving(true)
-    await onSave(changed.map(w => ({ workoutId: w.id, sets: w.editSets.map(toStored) })))
-    setSaving(false)
+    try {
+      await onSave(changed.map(w => ({ workoutId: w.id, sets: w.editSets.map(toStored) })))
+    } finally { setSaving(false) }
   }
 
   const upd = (wi, si, f, v) => setWorkouts(prev => prev.map((w,i) => i!==wi?w:{...w,editSets:w.editSets.map((s,j) => j!==si?s:{...s,[f]:v})}))
@@ -41,7 +47,7 @@ export function EditModal({ data, onClose, onSave }) {
         </div>
         <div className="modal-body">
           {workouts.map((w, wi) => {
-            const isTimed = (EXERCISE_TYPE[normalizeName(w.exercises?.name)] || 'light') === 'timed'
+            const isTimed = (EXERCISE_TYPE[baseExName(normalizeName(w.exercises?.name))] || 'light') === 'timed'
             return (
             <div key={w.id} style={{marginBottom:20}}>
               <div style={{fontSize:14,fontWeight:700,marginBottom:10,opacity:0.7}}>{exName(normalizeName(w.exercises?.name))}</div>
@@ -70,7 +76,8 @@ export function EditModal({ data, onClose, onSave }) {
             </div>
           )})}
           {/* one button saves every edited exercise; weights are edited in the display unit and saved in kg */}
-          <button className="edit-save-btn" disabled={saving} onClick={saveAll} style={{opacity:saving?0.6:1}}>💾 {saving ? t('⏳ Сохранение...') : t('Сохранить изменения')}</button>
+          {invalid && <div role="alert">{isEn() ? 'Check your sets. Keep at least one valid set per exercise.' : 'Проверь значения. В каждом упражнении нужен хотя бы один заполненный подход.'}</div>}
+          <button className="edit-save-btn" disabled={saving || invalid} onClick={saveAll} style={{opacity:saving?0.6:1}}>💾 {saving ? t('⏳ Сохранение...') : t('Сохранить изменения')}</button>
 
         </div>
       </div>
