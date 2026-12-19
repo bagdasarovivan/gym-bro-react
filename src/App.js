@@ -4,6 +4,7 @@ import { supabase } from './supabase'
 import { DropdownPicker } from './components/DropdownPicker'
 import { EditModal } from './components/EditModal'
 import { WeightModal } from './components/WeightModal'
+import { BenchDemo } from './components/BenchDemo'
 import { WarmupModal } from './components/WarmupModal'
 import { StretchModal } from './components/StretchModal'
 import { ChartExercisePicker } from './components/ChartExercisePicker'
@@ -2069,7 +2070,9 @@ function Diary({ user }) {
                     : null}
                   <div className="ex-list-ph" style={{display: img ? 'none' : 'flex'}}>💪</div>
                   <div style={{flex:1,minWidth:0}}>
-                    <div className="ex-list-name" style={{color:thm.text}}>{exName(name)}</div>
+                    <div className="ex-list-name" style={{color:thm.text}}>{exName(name)}
+                      {name === 'Жим лёжа' && <span style={{color:'var(--accent)',fontSize:11,marginLeft:8}}>▶ 3D</span>}
+                    </div>
                     <div style={{fontSize:12,marginTop:2}}>
                       <span style={{color:thm.text60}}>{isCardio(name) ? t('Кардио') : primaryMuscles.slice(0,2).map(m=>muscleLabel(m, MUSCLE_LABELS[m]||m)).join(' · ')}</span>
                       {secondaryMuscles.length > 0 && <span style={{color:thm.text30,fontSize:11}}>{' · '}{secondaryMuscles.slice(0,2).map(m=>muscleLabel(m, MUSCLE_LABELS[m]||m)).join(', ')}</span>}
@@ -2091,6 +2094,12 @@ function Diary({ user }) {
         const primaryMusclesDetail = exMusclesDetail?.primary || []
         const secondaryMusclesDetail = exMusclesDetail?.secondary || []
         const info = exInfo(name, EXERCISE_INFO[name])
+        const preview = <>
+          {img
+            ? <img src={img} alt={name} className="ex-detail-img" loading="lazy" decoding="async" onError={e=>{e.target.style.display='none';e.target.nextSibling.style.display='flex'}}/>
+            : null}
+          <div className="ex-detail-ph" style={{display: img ? 'none' : 'flex'}}>💪</div>
+        </>
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
             <div className="modal" style={{background:thm.modalBg}}>
@@ -2100,10 +2109,7 @@ function Diary({ user }) {
                 <button onClick={()=>setExDetailModal(null)} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <div className="modal-body">
-                {img
-                  ? <img src={img} alt={name} className="ex-detail-img" loading="lazy" decoding="async" onError={e=>{e.target.style.display='none';e.target.nextSibling.style.display='flex'}}/>
-                  : null}
-                <div className="ex-detail-ph" style={{display: img ? 'none' : 'flex'}}>💪</div>
+                {name === 'Жим лёжа' ? <BenchDemo fallback={preview}/> : preview}
                 <div className="ex-detail-muscles">
                   {primaryMusclesDetail.map(m => (
                     <span key={m} className="ex-detail-muscle-tag">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
