@@ -1,3 +1,4 @@
+import { matchesExercise } from '../utils/diary'
 import { useMemo, useState } from 'react'
 import { GRIP_EXERCISES, getDefaultVariant, getExImage, getVariantOptions } from '../data/exerciseCatalog'
 import { baseExName } from '../utils/records'
@@ -53,7 +54,7 @@ export function ChartExercisePicker({ names, value, onChange, theme }) {
     setOpen(false); setQ('')
   }
 
-  const list = [...groups.keys()].sort((a, b) => exName(a).localeCompare(exName(b))).filter(b => !q.trim() || b.toLowerCase().includes(q.trim().toLowerCase()) || exName(b).toLowerCase().includes(q.trim().toLowerCase()))
+  const list = [...groups.keys()].sort((a, b) => exName(a).localeCompare(exName(b))).filter(b => matchesExercise(b, exName(b), q))
   const dark = theme !== 'light'
 
   return (
