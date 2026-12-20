@@ -2112,13 +2112,13 @@ function Diary({ user }) {
         const secondaryMusclesDetail = exMusclesDetail?.secondary || []
         const info = exInfo(name, EXERCISE_INFO[name])
         const motionSrc = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && ({
-          'Жим лёжа': '/images/bench-motion.webp',
-          'Подтягивания': '/images/pull-ups-motion.webp',
+          'Жим лёжа': '/images/bench-motion.webp?v=2',
+          'Подтягивания': '/images/pull-ups-motion.webp?v=2',
           'Приседания': '/images/squat-motion.webp?v=2',
           'Румынская тяга': '/images/romanian_deadlift-motion.webp?v=2',
           'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp?v=2',
           'Жим ногами': '/images/leg_press-motion.webp?v=2',
-          'Тяга вертикального блока': '/images/lat_pulldown-motion.webp',
+          'Тяга вертикального блока': '/images/lat_pulldown-motion.webp?v=2',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
