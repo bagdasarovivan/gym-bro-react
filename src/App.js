@@ -2119,6 +2119,11 @@ function Diary({ user }) {
           'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp?v=2',
           'Жим ногами': '/images/leg_press-motion.webp?v=2',
           'Тяга вертикального блока': '/images/lat_pulldown-motion.webp?v=2',
+          'Жим гантелей сидя': '/images/seated_db_press-motion.webp',
+          'Разведение гантелей стоя': '/images/dumbbell_lateral_raise-motion.webp',
+          'Жим гантелей наклон': '/images/incline_dumbbell_press-motion.webp',
+          'Разгибание ног': '/images/leg_extension-motion.webp',
+          'Приседания с гантелью (гоблет)': '/images/goblet_squat-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
