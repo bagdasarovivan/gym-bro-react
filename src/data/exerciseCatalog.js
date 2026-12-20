@@ -200,6 +200,7 @@ export const EXERCISE_IMAGES = {
   // Пресс
   'Скручивания':'/images/crunches.webp',
   'Планка':'/images/plank.webp',
+  'Стульчик у стены':'/images/wall_sit.webp',
   'Русские скручивания':'/images/russian_twist.webp',
   'Подъём ног в висе на пресс':'/images/hanging_leg_raise.webp',
   'Колесо для пресса':'/images/ab_wheel.webp',
