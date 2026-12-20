@@ -2124,6 +2124,8 @@ function Diary({ user }) {
           'Жим гантелей наклон': '/images/incline_dumbbell_press-motion.webp?v=3',
           'Разгибание ног': '/images/leg_extension-motion.webp?v=3',
           'Приседания с гантелью (гоблет)': '/images/goblet_squat-motion.webp?v=3',
+          'Подъём штанги на бицепс': '/images/barbell_curl-motion.webp',
+          'Подъём гантелей перед собой': '/images/front_raise-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
