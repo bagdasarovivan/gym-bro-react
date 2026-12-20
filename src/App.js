@@ -16,9 +16,10 @@ import { ModalItem } from './components/ModalItem'
 import { MuscleMap } from './components/MuscleMap'
 import { PlansSheet, TodayPlanCard } from './components/Plans'
 import { ExerciseMuscleMap, ExerciseStats, ExerciseVariants, exerciseIndex } from './components/ExerciseStats'
-import { DEFAULT_FAVORITES, EXERCISES, EXERCISE_IMAGES, EXERCISE_INFO, EXERCISE_MUSCLES, EXERCISE_TYPE, LIGHT_WEIGHTS, MUSCLE_FILTERS_ROW1, MUSCLE_FILTERS_ROW2, MUSCLE_FILTER_MAP, MUSCLE_LABELS, REPS_OPTIONS, TIME_OPTIONS, VARIANT_EXERCISES, getDefaultVariant, getExImage, getVariantOptions, getWarmupSets, getWeightOptions, isCardio, normalizeName } from './data/exerciseCatalog'
+import { CURL, exerciseSaveName as exSaveName, supportsAlternating, isAlternating, DEFAULT_FAVORITES, EXERCISES, EXERCISE_IMAGES, EXERCISE_INFO, EXERCISE_MUSCLES, EXERCISE_TYPE, LIGHT_WEIGHTS, MUSCLE_FILTERS_ROW1, MUSCLE_FILTERS_ROW2, MUSCLE_FILTER_MAP, MUSCLE_LABELS, REPS_OPTIONS, TIME_OPTIONS, VARIANT_EXERCISES, getDefaultVariant, getExImage, getVariantOptions, getWarmupSets, getWeightOptions, isCardio, normalizeName } from './data/exerciseCatalog'
 import { RANK_LEVELS, RANK_QUOTES, getMotivation, getRank } from './data/motivation'
 import { calcAnatomyLoad } from './data/muscleLoad'
+import { STATIC_NAMES, isStaticHold } from './data/staticHolds'
 import { PLAN_DAYS } from './data/plans'
 import { CSS_ALL } from './styles/appCss'
 import { fetchAllRows } from './utils/db'
@@ -91,8 +92,7 @@ const applyAccent = (id) => {
 // The PDF report is rendered from an HTML string — escape anything that comes from the database
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
-// Name an exercise is saved under: «Жим лёжа (Узкий)» for a non-default variant
-const exSaveName = (ex) => (ex.grip && ex.grip !== getDefaultVariant(ex.name)) ? `${ex.name} (${ex.grip})` : ex.name
+const categoryOf = name => isStaticHold(name) ? 'static' : isCardio(name) ? 'cardio' : 'strength'
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading, null = not logged in
@@ -220,7 +220,7 @@ function Diary({ user }) {
 
   const [showExModal, setShowExModal] = useState(false)
   const [modalSearch, setModalSearch] = useState('')
-  const [exModalKind, setExModalKind] = useState('strength') // add-exercise sheet: 'strength' | 'cardio'
+  const [exModalKind, setExModalKind] = useState('strength') // 'strength' | 'cardio' | 'static'
   const [prs, setPrs] = useState([])
   const [openPrs, setOpenPrs] = useState({})
 
@@ -1309,8 +1309,8 @@ function Diary({ user }) {
     return exercises.filter(e => matchesExercise(e.name, exName(e.name), q))
   }, [exercises, modalSearch, settings.language]) // eslint-disable-line react-hooks/exhaustive-deps
   const favSet = useMemo(() => new Set(favorites), [favorites])
-  // Strength and cardio are separate tabs of the add-exercise sheet; a search looks in both
-  const kindFiltered = useMemo(() => modalSearch.trim() ? filtered : filtered.filter(e => isCardio(e.name) === (exModalKind === 'cardio')), [filtered, modalSearch, exModalKind])
+  // Searching in the workout picker spans all categories.
+  const kindFiltered = useMemo(() => modalSearch.trim() ? filtered : filtered.filter(e => categoryOf(e.name) === exModalKind), [filtered, modalSearch, exModalKind])
   const favFiltered = useMemo(() => kindFiltered.filter(e => favSet.has(e.name)), [kindFiltered, favSet])
   const restFiltered = useMemo(() => kindFiltered.filter(e => !favSet.has(e.name)), [kindFiltered, favSet])
 
@@ -1572,11 +1572,13 @@ function Diary({ user }) {
                       style={{width:'100%',background:'none',border:'none',padding:'12px 14px',display:'flex',alignItems:'center',gap:10,cursor:'pointer',textAlign:'left'}}>
                       {getExImage(ex.name)
                         ? <img src={getExImage(ex.name)} alt={ex.name} loading="lazy" decoding="async" style={{width:36,height:36,borderRadius:8,objectFit:'cover',flexShrink:0}} onError={e=>e.target.style.display='none'}/>
-                        : <div style={{width:36,height:36,borderRadius:8,background:thm.btnBg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,fontSize:18}}>🏋️</div>
+                        : isStaticHold(ex.name) ? null : <div style={{width:36,height:36,borderRadius:8,background:thm.btnBg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,fontSize:18}}>🏋️</div>
                       }
                       <div style={{flex:1}}>
                         <span style={{fontSize:15,fontWeight:700,color:thm.text85}}>{exName(ex.name)}</span>
-                        {ex.grip && ex.grip !== getDefaultVariant(ex.name) && <span style={{fontSize:11,color:'rgba(var(--accent-rgb),0.8)',marginLeft:6,fontWeight:600}}>({ex.grip})</span>}
+                        {rec.key !== ex.name && <span style={{fontSize:11,color:'var(--accent)',marginLeft:6}}>
+                          {exName(rec.key).slice(exName(ex.name).length).trim()}
+                        </span>}
                       </div>
                       <span style={{fontSize:12,color:thm.text30,marginRight:4}}>{exType2==='cardio' ? (ex.sets.some(s=>setFilled(s,exType2)) ? fmtMinutes(ex.sets.reduce((a,s)=>a+(s.min||0)*60,0)) : '') : `${ex.sets.filter(s=>setFilled(s,exType2)).length} ${t('подх.')}`}</span>
                       <span style={{color:thm.text40,fontSize:20,display:'inline-block',transform:isOpen?'rotate(180deg)':'none',transition:'transform 0.2s',padding:'2px 8px',minWidth:32,textAlign:'center'}}>▼</span>
@@ -1616,18 +1618,33 @@ function Diary({ user }) {
                         )}
                         {ex.grip !== null && ex.grip !== undefined && (
                           <div style={{marginBottom:12}}>
-                            <div style={{fontSize:11,opacity:0.4,textTransform:'uppercase',letterSpacing:'0.5px',marginBottom:6}}>{VARIANT_EXERCISES.has(ex.name) ? t('Вариация') : t('Хват')}</div>
+                            <div style={{fontSize:11,opacity:0.4,textTransform:'uppercase',letterSpacing:'0.5px',marginBottom:6}}>{ex.name !== CURL && VARIANT_EXERCISES.has(ex.name) ? t('Вариация') : t('Хват')}</div>
                             <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
                               {getVariantOptions(ex.name).map(g => (
-                                <button key={g} onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,grip:g}))}
+                                <button key={g} aria-pressed={ex.grip===g} onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:
+                                  e.name===CURL ? {...e,grip:g,alternating:isAlternating(e)} : {...e,grip:g}))}
                                   style={{padding:'5px 12px',borderRadius:99,fontSize:12,fontWeight:600,border:'none',cursor:'pointer',
                                     background: ex.grip===g ? 'var(--accent)' : thm.btnBg,
-                                    color: ex.grip===g ? '#000' : 'rgba(255,255,255,0.6)'}}>
+                                    color: ex.grip===g ? '#000' : thm.text70}}>
                                   {variantName(g)}
                                 </button>
                               ))}
                             </div>
                           </div>
+                        )}
+                        {supportsAlternating(ex.name) && (
+                          <button type="button" aria-pressed={isAlternating(ex)}
+                            onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx ? e : {
+                              ...e, alternating: !isAlternating(e),
+                              grip: e.grip === 'Поочерёдно' ? getDefaultVariant(e.name) : e.grip
+                            }))}
+                            style={{display:'flex',alignItems:'center',gap:8,marginBottom:12,padding:'9px 12px',
+                              borderRadius:12,border:'none',cursor:'pointer',fontWeight:600,fontSize:13,
+                              background:isAlternating(ex)?'var(--accent)':thm.btnBg,color:isAlternating(ex)?'#000':thm.text85}}>
+                            <span aria-hidden="true" style={{display:'grid',placeItems:'center',width:16,height:16,
+                              border:'1px solid currentColor',borderRadius:5}}>{isAlternating(ex)?'✓':''}</span>
+                            {variantName('Поочерёдно')}
+                          </button>
                         )}
                         {(() => {
                           const workingWeight = ex.sets[0]?.weight || 0
@@ -1643,7 +1660,7 @@ function Diary({ user }) {
                                     <CardioInputs s={s} onChange={patch=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,...patch})}))}/>
                                   ) : exType2 === 'timed' ? (
                                     <>
-                                      <DropdownPicker options={TIME_OPTIONS} value={s.weight} onChange={v=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,weight:v})}))} unit="s" label={t('Подход {n}',{n:si+1})}/>
+                                      <DropdownPicker options={TIME_OPTIONS} value={s.weight} onChange={v=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,weight:v})}))} unit={t('сек')} label={t('Подход {n}',{n:si+1})}/>
                                       <span className="set-sep">×</span>
                                       <div style={{display:'flex',flexDirection:'column',flex:1}}>
                                         <div className="dpicker-label">{t('Вес')} ({wUnit})</div>
@@ -1854,8 +1871,8 @@ function Diary({ user }) {
               <div className="modal-srch-wrap"><span className="modal-srch-icon">🔍</span><input className="modal-srch" placeholder={t('Поиск...')} value={modalSearch} onChange={e=>setModalSearch(e.target.value)}/></div>
               {!modalSearch.trim() && (
                 <div style={{display:'flex',gap:4,padding:3,borderRadius:12,background:isDark?'rgba(255,255,255,0.06)':'rgba(0,0,0,0.05)',marginTop:10}}>
-                  {[['strength','barbell',t('Силовые')],['cardio','heart',t('Кардио')]].map(([id,icon,label])=>(
-                    <button key={id} onClick={()=>setExModalKind(id)} style={{flex:1,padding:'8px 0',borderRadius:9,border:'none',cursor:'pointer',fontSize:14,fontWeight:700,
+                  {[['strength','barbell',t('Силовые')],['cardio','heart',t('Кардио')],['static','watch',t('Статика')]].map(([id,icon,label])=>(
+                    <button key={id} aria-pressed={exModalKind===id} onClick={()=>setExModalKind(id)} style={{flex:1,padding:'8px 0',borderRadius:9,border:'none',cursor:'pointer',fontSize:14,fontWeight:700,
                       display:'flex',alignItems:'center',justifyContent:'center',gap:7,
                       background:exModalKind===id?'var(--accent)':'transparent',color:exModalKind===id?'#000':thm.text50}}><VicIcon name={icon} size={18} strokeWidth={exModalKind===id?1.8:1.5}/>{label}</button>
                   ))}
@@ -1863,8 +1880,8 @@ function Diary({ user }) {
               )}
             </div>
             <div className="modal-list">
-              {!modalSearch&&favFiltered.length>0&&<><div className="modal-sect-lbl">{t('⭐ Избранные')}</div>{favFiltered.map(ex=><ModalItem key={ex.id} ex={ex} lang={settings.language} onAdd={addExToWorkout} isFav={true} onToggleFav={toggleFav}/>)}<div className="modal-sect-lbl">{t('Все упражнения')}</div></>}
-              {(modalSearch?filtered:restFiltered).map(ex=><ModalItem key={ex.id} ex={ex} lang={settings.language} onAdd={addExToWorkout} isFav={favSet.has(ex.name)} onToggleFav={toggleFav}/>)}
+              {!modalSearch.trim()&&favFiltered.length>0&&<><div className="modal-sect-lbl">{t('⭐ Избранные')}</div>{favFiltered.map(ex=><ModalItem key={ex.id} ex={ex} lang={settings.language} onAdd={addExToWorkout} isFav={true} onToggleFav={toggleFav}/>)}<div className="modal-sect-lbl">{t('Все упражнения')}</div></>}
+              {(modalSearch.trim()?filtered:restFiltered).map(ex=><ModalItem key={ex.id} ex={ex} lang={settings.language} onAdd={addExToWorkout} isFav={favSet.has(ex.name)} onToggleFav={toggleFav}/>)}
             </div>
           </div>
         </div>
@@ -1990,12 +2007,15 @@ function Diary({ user }) {
 
       {/* Exercises Tab */}
       {tab === 'exercises' && (() => {
-        const allExNames = Object.keys(EXERCISE_IMAGES)
+        const allExNames = [...new Set([...Object.keys(EXERCISE_IMAGES), ...STATIC_NAMES])]
         const filtered = allExNames.filter(name => {
           const primaryMuscles = EXERCISE_MUSCLES[name]?.primary || []
           if (exTabFilter === 'favorites') return favorites.includes(name) && (matchesExercise(name, exName(name), exTabSearch))
-          // Strength (all / a muscle group) never lists cardio; the Cardio segment lists only cardio
-          const matchesFilter = exTabFilter === 'cardio' ? isCardio(name) : !isCardio(name) && (exTabFilter === 'all' || (MUSCLE_FILTER_MAP[exTabFilter] || []).some(m => primaryMuscles.includes(m)))
+          const category = categoryOf(name)
+          const matchesFilter = exTabFilter === 'all' && exTabSearch.trim()
+            ? true
+            : ['static','cardio'].includes(exTabFilter) ? category === exTabFilter
+            : category === 'strength' && (exTabFilter === 'all' || (MUSCLE_FILTER_MAP[exTabFilter] || []).some(m => primaryMuscles.includes(m)))
           const matchesSearch = matchesExercise(name, exName(name), exTabSearch)
           return matchesFilter && matchesSearch
         }).sort((a,b) => {
@@ -2013,20 +2033,20 @@ function Diary({ user }) {
                 onChange={e=>setExTabSearch(e.target.value)} style={{color:thm.text,background:thm.input}}/>
             </div>
             <div className="muscle-filters">
-              {/* Segments: favourites / strength (+ muscle groups below) / cardio */}
+              {/* Categories */}
               <div style={{display:'flex',gap:3,padding:3,borderRadius:14,background:isDark?'rgba(255,255,255,0.06)':'rgba(0,0,0,0.05)',marginBottom:12}}>
-                {[['favorites','star',t('Избранные')],['strength','barbell',t('Силовые')],['cardio','heart',t('Кардио')]].map(([id,icon,label]) => {
-                  const on = id === 'strength' ? !['favorites','cardio'].includes(exTabFilter) : exTabFilter === id
+                {[['favorites',t('Избранные')],['strength',t('Силовые')],['cardio',t('Кардио')],['static',t('Статика')]].map(([id,label]) => {
+                  const on = id === 'strength' ? !['favorites','cardio','static'].includes(exTabFilter) : exTabFilter === id
                   return (
-                    <button key={id} onClick={()=>setExTabFilter(id === 'strength' ? (on ? exTabFilter : 'all') : id)} style={{flex:1,height:40,borderRadius:11,border:'none',cursor:'pointer',
-                      display:'flex',alignItems:'center',justifyContent:'center',gap:7,fontSize:14,fontWeight:700,
+                    <button key={id} aria-pressed={on} onClick={()=>setExTabFilter(id === 'strength' ? (on ? exTabFilter : 'all') : id)} style={{flex:1,height:40,borderRadius:11,border:'none',cursor:'pointer',
+                      display:'flex',alignItems:'center',justifyContent:'center',padding:0,fontSize:'clamp(11px,3.3vw,14px)',fontWeight:700,
                       background:on?'var(--accent)':'transparent',color:on?'#000':thm.text50,transition:'background 0.15s'}}>
-                      <VicIcon name={icon} size={19} strokeWidth={on?1.8:1.5}/>{label}
+                      {label}
                     </button>
                   )
                 })}
               </div>
-              {!['favorites','cardio'].includes(exTabFilter) && (<>
+              {!['favorites','cardio','static'].includes(exTabFilter) && (<>
               <div className="muscle-filters-row">
                 {MUSCLE_FILTERS_ROW1.map(f => (
                   <button key={f.id} className={`muscle-chip${exTabFilter===f.id?' active':''}`}
@@ -2067,7 +2087,7 @@ function Diary({ user }) {
                   {img
                     ? <img src={img} alt={name} className="ex-list-img" loading="lazy" decoding="async" onError={e=>{e.target.style.display='none';e.target.nextSibling.style.display='flex'}}/>
                     : null}
-                  <div className="ex-list-ph" style={{display: img ? 'none' : 'flex'}}>💪</div>
+                   {img && <div className="ex-list-ph" style={{display:'none'}}>💪</div>}
                   <div style={{flex:1,minWidth:0}}>
                     <div className="ex-list-name" style={{color:thm.text}}>{exName(name)}</div>
                     <div style={{fontSize:12,marginTop:2}}>
@@ -2109,7 +2129,7 @@ function Diary({ user }) {
                     el.style.display = 'none'
                     el.nextSibling.style.display = 'flex'
                   }}/>}
-                <div className="ex-detail-ph" style={{display: img ? 'none' : 'flex'}}>💪</div>
+                 {img && <div className="ex-detail-ph" style={{display:'none'}}>💪</div>}
                 <div className="ex-detail-muscles">
                   {primaryMusclesDetail.map(m => (
                     <span key={m} className="ex-detail-muscle-tag">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>

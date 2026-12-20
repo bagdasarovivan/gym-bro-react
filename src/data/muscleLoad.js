@@ -1,5 +1,6 @@
 // Расчёт нагрузки на мышцы: группы (фильтры) и детальная анатомия (карта мышц).
 /* eslint-disable no-unused-vars */
+import { holdMap } from './staticHolds'
 import { EXERCISE_MUSCLES, GRIP_MUSCLES, normalizeName } from './exerciseCatalog'
 
 export const MUSCLE_RECOVERY_HOURS = {
@@ -46,7 +47,7 @@ export function calcMuscleLoad(workouts, periodDays) {
     if (gripMatch && GRIP_MUSCLES[gripMatch[1]]?.[gripMatch[2]]) {
       exMuscles = GRIP_MUSCLES[gripMatch[1]][gripMatch[2]]
     } else {
-      exMuscles = EXERCISE_MUSCLES[exName]
+      exMuscles = EXERCISE_MUSCLES[gripMatch ? gripMatch[1] : exName] || EXERCISE_MUSCLES[exName]
     }
     if (!exMuscles) return
     // Primary muscles get 1.0 — override any secondary already recorded
@@ -115,6 +116,7 @@ export const Q3 = 'rectus_femoris vastus_lateralis vastus_medialis'
 
 // 'основные / вспомогательные'
 export const EXERCISE_ANATOMY_SRC = {
+  ...holdMap(item => item.anatomy),
   'Подъём гантелей перед собой': 'delts_front / delts_side chest_upper',
   'Махи в стороны в кроссовере': 'delts_side / delts_front traps_upper',
   'Жим штанги сидя': 'delts_front delts_side / triceps traps_upper',
@@ -240,6 +242,8 @@ export const GRIP_ANATOMY_SRC = {
     'Узкий':'triceps / chest_lower delts_front',
   },
   'Подъём гантелей на бицепс': {
+    'Обычный, поочерёдно':'biceps / brachioradialis forearm_flexors',
+    'Молоток, поочерёдно':'brachioradialis biceps / forearm_flexors forearm_extensors',
     'Обычный':'biceps / brachioradialis forearm_flexors', 'Молоток':'brachioradialis biceps / forearm_flexors forearm_extensors',
   },
   'Колесо для пресса': {

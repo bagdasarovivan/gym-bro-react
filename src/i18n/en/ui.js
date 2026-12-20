@@ -333,6 +333,7 @@ export const UI_EN = {
   'Ждут отправки: {w}': 'Waiting to be sent: {w}',
   'Отправить': 'Send',
   'Силовые': 'Strength',
+  'Статика': 'Isometrics',
   'Убрать заметку': 'Remove note',
   'Болезнь': 'Illness',
   'Травма': 'Injury',

@@ -1,6 +1,8 @@
 // Каталог упражнений: типы, картинки, группы мышц, хваты и вариации, описания, разминка, старые названия.
 /* eslint-disable no-unused-vars */
 
+import { HOLDS, holdInfo, holdMap } from './staticHolds'
+
 export const HEAVY_WEIGHTS = Array.from({ length: 141 }, (_, i) => i * 5)
 
 // 0–700 кг
@@ -17,6 +19,7 @@ export const REPS_OPTIONS = Array.from({ length: 51 }, (_, i) => i)
 export const TIME_OPTIONS = Array.from({ length: 51 }, (_, i) => i * 5)
 
 export const EXERCISE_TYPE = {
+  ...holdMap(() => 'timed'),
   'Подъём гантелей перед собой':'light',
   'Махи в стороны в кроссовере':'machine',
   'Жим штанги сидя':'heavy',
@@ -214,6 +217,7 @@ export const EXERCISE_IMAGES = {
 }
 
 export const EXERCISE_MUSCLES = {
+  ...holdMap(({primary, secondary}) => ({primary, secondary})),
   'Подъём гантелей перед собой': { primary: ['shoulders'], secondary: [] },
   'Махи в стороны в кроссовере': { primary: ['shoulders'], secondary: ['traps'] },
   'Жим штанги сидя': { primary: ['shoulders'], secondary: ['triceps'] },
@@ -412,6 +416,8 @@ export const GRIP_MUSCLES = {
     'Обычный':     { primary: ['biceps'],   secondary: ['forearms'] },
     'Молоток':     { primary: ['biceps','forearms'], secondary: [] },
     'Поочерёдно':  { primary: ['biceps'],   secondary: ['forearms'] },
+    'Обычный, поочерёдно': { primary: ['biceps'], secondary: ['forearms'] },
+    'Молоток, поочерёдно': { primary: ['biceps','forearms'], secondary: [] },
   },
   'Разгибание из-за головы на трицепс': {
     'Стоя':        { primary: ['triceps'], secondary: [] },
@@ -452,7 +458,22 @@ export const VARIANT_EXERCISES = new Set(['Разгибание из-за гол
 
 GRIP_EXERCISES.push(...VARIANT_EXERCISES)
 
+export const CURL = 'Подъём гантелей на бицепс'
+export const supportsAlternating = name => name === CURL || name === 'Молотки'
+export const isAlternating = ex => ex.alternating ?? (ex.grip === 'Поочерёдно')
+
+// Previous versions used the movement order as a grip. Preserve the original
+// suffix until the user actually picks a grip for a restored draft.
+export function exerciseSaveName(ex) {
+  if (supportsAlternating(ex.name) && isAlternating(ex)) {
+    if (ex.name === 'Молотки' || ex.grip === 'Поочерёдно') return ex.name + ' (Поочерёдно)'
+    return ex.name + ' (' + (ex.grip || 'Обычный') + ', поочерёдно)'
+  }
+  return ex.grip && ex.grip !== getDefaultVariant(ex.name) ? ex.name + ' (' + ex.grip + ')' : ex.name
+}
+
 export function getVariantOptions(name) {
+  if (name === CURL) return ['Обычный', 'Молоток']
   return GRIP_MUSCLES[name] ? Object.keys(GRIP_MUSCLES[name]) : GRIP_OPTIONS
 }
 
@@ -582,6 +603,7 @@ export function getWarmupSets(exName, workingWeight) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const EN_TO_RU = {
+  ...Object.fromEntries(Object.entries(HOLDS).map(([name, item]) => [item.en, name])),
   'Bench Press':'Жим лёжа','Squat':'Приседания','Deadlift':'Становая тяга',
   'Romanian Deadlift':'Румынская тяга','Overhead Press':'Жим над головой',
   'Leg Press':'Жим ногами','Barbell Row':'Тяга штанги в наклоне',
@@ -643,6 +665,7 @@ export function getExImage(name) {
 }
 
 export const EXERCISE_INFO = {
+  ...holdMap(item => holdInfo(item.ru)),
   'Беговая дорожка': {
     desc: 'Ходьба или бег на беговой дорожке в ровном темпе. Скорость и наклон подбирай под цель: быстрая ходьба в горку или лёгкий бег.',
     benefit: 'Тренирует сердце и выносливость, помогает сжигать калории без ударной нагрузки улицы.',

@@ -1,6 +1,9 @@
 // English localization for the exercise catalog.
 
+import { holdInfo, holdMap } from '../../data/staticHolds'
+
 export const EX_NAMES_EN = {
+  ...holdMap(item => item.en),
   'Подъём гантелей перед собой': 'Front Raise',
   'Махи в стороны в кроссовере': 'Cable Lateral Raise',
   'Жим штанги сидя': 'Seated Barbell Press',
@@ -150,6 +153,8 @@ export const VARIANTS_EN = {
   'Двумя ногами': 'Both legs',
   'Одной ногой': 'Single leg',
   'Поочерёдно': 'Alternating',
+  'Обычный, поочерёдно': 'Regular, alternating',
+  'Молоток, поочерёдно': 'Hammer, alternating',
   'Прямой гриф': 'Straight bar',
   'EZ-гриф': 'EZ bar',
   'Узкий хват': 'Close grip',
@@ -161,6 +166,7 @@ export const VARIANTS_EN = {
 }
 
 export const EX_INFO_EN = {
+  ...holdMap(item => holdInfo(item.text)),
   'Беговая дорожка': {
     desc: 'Walk or run on the treadmill at a steady pace. Set speed and incline to your goal: brisk uphill walk or easy run.',
     benefit: 'Trains the heart and endurance and burns calories without outdoor impact.',
