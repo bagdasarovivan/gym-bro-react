@@ -2114,6 +2114,11 @@ function Diary({ user }) {
         const motionSrc = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && ({
           'Жим лёжа': '/images/bench-motion.webp',
           'Подтягивания': '/images/pull-ups-motion.webp',
+          'Приседания': '/images/squat-motion.webp',
+          'Румынская тяга': '/images/romanian_deadlift-motion.webp',
+          'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp',
+          'Жим ногами': '/images/leg_press-motion.webp',
+          'Тяга вертикального блока': '/images/lat_pulldown-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
