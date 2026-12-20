@@ -2117,7 +2117,7 @@ function Diary({ user }) {
           'Приседания': '/images/squat-motion.webp',
           'Румынская тяга': '/images/romanian_deadlift-motion.webp',
           'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp',
-          'Жим ногами': '/images/leg_press-motion.webp',
+          'Жим ногами': '/images/leg_press-motion.webp?v=2',
           'Тяга вертикального блока': '/images/lat_pulldown-motion.webp',
         })[name]
         return (
