@@ -2111,7 +2111,10 @@ function Diary({ user }) {
         const primaryMusclesDetail = exMusclesDetail?.primary || []
         const secondaryMusclesDetail = exMusclesDetail?.secondary || []
         const info = exInfo(name, EXERCISE_INFO[name])
-        const animateBench = name === 'Жим лёжа' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        const motionSrc = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && ({
+          'Жим лёжа': '/images/bench-motion.webp',
+          'Подтягивания': '/images/pull-ups-motion.webp',
+        })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
             <div className="modal" style={{background:thm.modalBg}}>
@@ -2121,8 +2124,8 @@ function Diary({ user }) {
                 <button onClick={()=>setExDetailModal(null)} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <div className="modal-body">
-                {img && <img src={animateBench ? '/images/bench-motion.webp' : img} alt={exName(name)}
-                  className="ex-detail-img" style={animateBench ? {width:159,objectFit:'contain',background:'#fff'} : undefined}
+                {img && <img src={motionSrc || img} alt={exName(name)}
+                  className="ex-detail-img" style={motionSrc ? {width:159,objectFit:'contain',background:'#fff'} : undefined}
                   decoding="async" onError={e=>{
                     const el = e.currentTarget
                     if (el.getAttribute('src') !== img) { el.src = img; return }
