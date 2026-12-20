@@ -2112,18 +2112,18 @@ function Diary({ user }) {
         const secondaryMusclesDetail = exMusclesDetail?.secondary || []
         const info = exInfo(name, EXERCISE_INFO[name])
         const motionSrc = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && ({
-          'Жим лёжа': '/images/bench-motion.webp?v=2',
-          'Подтягивания': '/images/pull-ups-motion.webp?v=2',
-          'Приседания': '/images/squat-motion.webp?v=2',
-          'Румынская тяга': '/images/romanian_deadlift-motion.webp?v=2',
-          'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp?v=2',
+          'Жим лёжа': '/images/bench-motion.webp?v=3',
+          'Подтягивания': '/images/pull-ups-motion.webp?v=3',
+          'Приседания': '/images/squat-motion.webp?v=3',
+          'Румынская тяга': '/images/romanian_deadlift-motion.webp?v=3',
+          'Жим гантелей лёжа': '/images/dumbbell_bench-motion.webp?v=3',
           'Жим ногами': '/images/leg_press-motion.webp?v=2',
           'Тяга вертикального блока': '/images/lat_pulldown-motion.webp?v=2',
-          'Жим гантелей сидя': '/images/seated_db_press-motion.webp',
-          'Разведение гантелей стоя': '/images/dumbbell_lateral_raise-motion.webp',
-          'Жим гантелей наклон': '/images/incline_dumbbell_press-motion.webp',
-          'Разгибание ног': '/images/leg_extension-motion.webp',
-          'Приседания с гантелью (гоблет)': '/images/goblet_squat-motion.webp',
+          'Жим гантелей сидя': '/images/seated_db_press-motion.webp?v=3',
+          'Разведение гантелей стоя': '/images/dumbbell_lateral_raise-motion.webp?v=3',
+          'Жим гантелей наклон': '/images/incline_dumbbell_press-motion.webp?v=3',
+          'Разгибание ног': '/images/leg_extension-motion.webp?v=3',
+          'Приседания с гантелью (гоблет)': '/images/goblet_squat-motion.webp?v=3',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
