@@ -2132,6 +2132,11 @@ function Diary({ user }) {
           'Тяга к подбородку': '/images/upright_row-motion.webp?v=5',
           'Сгибания на блоке': '/images/cable_curl-motion.webp?v=5',
           'Разгибания на блоке': '/images/cable_pushdown-motion.webp?v=5',
+          'Жим над головой': '/images/ohp-motion.webp',
+          'Жим штанги сидя': '/images/seated_barbell_press-motion.webp',
+          'Бабочка': '/images/pec_deck-motion.webp',
+          'Сведение ног в тренажёре': '/images/hip_adduction-motion.webp',
+          'Разведение ног в тренажёре': '/images/hip_abduction-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
