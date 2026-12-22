@@ -2147,6 +2147,11 @@ function Diary({ user }) {
           'Тяга верхнего блока одной рукой': '/images/single_arm_pulldown-motion.webp',
           'Махи в стороны в кроссовере': '/images/cable_lateral_raise-motion.webp',
           'Подъём коленей на брусьях': '/images/knee_raise_dip_station-motion.webp',
+          'Кроссовер': '/images/cable_fly-motion.webp',
+          'Тяга в рычажном тренажёре': '/images/machine_row-motion.webp',
+          'Тяга к лицу': '/images/face_pull-motion.webp',
+          'Пуловер на блоке': '/images/straight_arm_pulldown-motion.webp',
+          'Молотки': '/images/hammer_curl-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
