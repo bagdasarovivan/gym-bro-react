@@ -2137,11 +2137,16 @@ function Diary({ user }) {
           'Бабочка': '/images/pec_deck-motion.webp',
           'Сведение ног в тренажёре': '/images/hip_adduction-motion.webp',
           'Разведение ног в тренажёре': '/images/hip_abduction-motion.webp',
-          'Вертикальный жим': '/images/machine_shoulder_press-motion.webp',
-          'Жим в тренажёре на грудь': '/images/machine_chest_press-motion.webp',
-          'Подъём на икры сидя': '/images/seated_calf_raise-motion.webp',
-          'Сгибания на скамье Скотта': '/images/scott_curl-motion.webp',
-          'Тяга горизонтального блока': '/images/seated_cable_row-motion.webp',
+          'Вертикальный жим': '/images/machine_shoulder_press-motion.webp?v=2',
+          'Жим в тренажёре на грудь': '/images/machine_chest_press-motion.webp?v=2',
+          'Подъём на икры сидя': '/images/seated_calf_raise-motion.webp?v=2',
+          'Сгибания на скамье Скотта': '/images/scott_curl-motion.webp?v=2',
+          'Тяга горизонтального блока': '/images/seated_cable_row-motion.webp?v=2',
+          'Жим Арнольда': '/images/arnold_press-motion.webp',
+          'Сгибания на наклонной скамье': '/images/incline_curl-motion.webp',
+          'Тяга верхнего блока одной рукой': '/images/single_arm_pulldown-motion.webp',
+          'Махи в стороны в кроссовере': '/images/cable_lateral_raise-motion.webp',
+          'Подъём коленей на брусьях': '/images/knee_raise_dip_station-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
