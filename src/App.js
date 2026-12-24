@@ -2218,6 +2218,11 @@ function Diary({ user }) {
           'Изолированные сгибания на бицепс': '/images/concentration_curl-motion.webp',
           'Сгибания запястий': '/images/wrist_curl-motion.webp',
           'Разгибание запястий': '/images/wrist_extension-motion.webp',
+          'Становая тяга': '/images/deadlift-motion.webp',
+          'Сумо-становая тяга': '/images/sumo_deadlift-motion.webp',
+          'Фронтальный присед': '/images/front_squat-motion.webp',
+          'Жим Соца': '/images/sots_press-motion.webp',
+          'Трастеры': '/images/thrusters-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
