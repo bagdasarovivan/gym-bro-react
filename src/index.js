@@ -5,6 +5,15 @@ import App from './App';
 import { Splash } from './components/Splash';
 import reportWebVitals from './reportWebVitals';
 
+// WebKit can allow pinch zoom even with a fixed viewport scale.
+if ('ongesturestart' in window || 'GestureEvent' in window) {
+  const preventZoom = event => {
+    if (event.cancelable) event.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventZoom, { passive: false });
+  document.addEventListener('gesturechange', preventZoom, { passive: false });
+}
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
