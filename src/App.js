@@ -2213,6 +2213,11 @@ function Diary({ user }) {
           'Тяга к лицу': '/images/face_pull-motion.webp',
           'Пуловер на блоке': '/images/straight_arm_pulldown-motion.webp',
           'Молотки': '/images/hammer_curl-motion.webp',
+          'Отжимания на брусьях': '/images/dips-motion.webp',
+          'Подъём ног в висе на пресс': '/images/hanging_leg_raise-motion.webp',
+          'Изолированные сгибания на бицепс': '/images/concentration_curl-motion.webp',
+          'Сгибания запястий': '/images/wrist_curl-motion.webp',
+          'Разгибание запястий': '/images/wrist_extension-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
