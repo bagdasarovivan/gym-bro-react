@@ -2223,6 +2223,11 @@ function Diary({ user }) {
           'Фронтальный присед': '/images/front_squat-motion.webp',
           'Жим Соца': '/images/sots_press-motion.webp',
           'Трастеры': '/images/thrusters-motion.webp',
+          'Тяга гантели в наклоне': '/images/single_arm_dumbbell_row-motion.webp',
+          'Разгибание руки в наклоне': '/images/triceps_kickback-motion.webp',
+          'Тяга штанги в наклоне': '/images/barbell_row-motion.webp',
+          'Гуд-морнинг': '/images/good_morning-motion.webp',
+          'Махи гирей': '/images/kettlebell_swing-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
