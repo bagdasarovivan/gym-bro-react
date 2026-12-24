@@ -16,3 +16,59 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+html, body {
+  overflow-x: clip;
+}
+html:has(.app[data-training="true"]) {
+  overscroll-behavior-y: none;
+}
+html:has(.modal-overlay, .timer-modal-overlay, .onboard-overlay, .dialog-backdrop) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+button, .nav-item, .dpicker-wrap, .start-btn, img {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+img {
+  -webkit-user-drag: none;
+}
+.app .header {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+.app .nav-bar {
+  padding-bottom: max(26px, env(safe-area-inset-bottom, 0px));
+}
+#root .app {
+  padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+}
+.app .modal-overlay, .app .timer-modal-overlay {
+  bottom: var(--keyboard, 0px);
+  padding-bottom: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.app .modal, .app .timer-modal {
+  max-height: min(94%, 92dvh) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.app .modal {
+  max-height: min(94%, 85dvh) !important;
+}
+.app .modal-body {
+  padding-bottom: max(30px, env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    font-size: 16px !important;
+    scroll-margin-block: 84px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .modal-overlay, .app .timer-modal-overlay, .app .modal, .app .timer-modal {
+    animation: none;
+  }
+}

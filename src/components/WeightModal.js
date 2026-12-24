@@ -1,3 +1,4 @@
+import { dismissSheet } from '../utils/dismissSheet'
 import { useState } from 'react'
 import { BodyWeightChart } from './BodyWeightChart'
 import { localDateStr } from '../utils/format'
@@ -32,11 +33,11 @@ export function WeightModal({ entries, status, onAdd, onDelete, onClose }) {
   const list = showAll ? sorted : sorted.slice(0, 7)
 
   return (
-    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget) dismissSheet(e, onClose) }}>
       <div className="timer-modal" style={{ padding: '20px 20px 36px', maxHeight: '88vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <div style={{ fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}><span>🧍</span>{t('Вес тела')}</div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
+          <button onClick={e => dismissSheet(e, onClose)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
         </div>
 
         {status === 'missing' ? (

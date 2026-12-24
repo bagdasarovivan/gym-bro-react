@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { dismissSheet } from '../utils/dismissSheet'
+import { useEffect, useState } from 'react'
+import { useClock } from '../utils/useClock'
 import { t } from '../i18n'
 
 const ORANGE = 'var(--accent)'
@@ -46,23 +48,16 @@ const durationLabel = (m) => m.sec ? (m.sides ? `${m.sec} ${t('сек')} × 2` :
 export function RoutinePlayer({ plan, title, imgDir, summary, startLabel, done, onClose, onComplete }) {
   const [phase, setPhase] = useState('overview') // overview | run | done
   const [idx, setIdx] = useState(0)
-  const [left, setLeft] = useState(0)
   const [paused, setPaused] = useState(false)
-  const tick = useRef(null)
   const step = plan.steps[idx]
   const total = step ? stepSeconds(step) : 0
+  const [left, setLeft] = useClock(0, phase === 'run' && total > 0 && !paused)
 
   // (Re)start the countdown for a timed step
   useEffect(() => {
     if (phase !== 'run' || !step) return
     setLeft(stepSeconds(step)); setPaused(false)
-  }, [phase, idx, step])
-  useEffect(() => {
-    clearInterval(tick.current)
-    if (phase !== 'run' || !step?.sec || paused) return
-    tick.current = setInterval(() => setLeft(l => l - 1), 1000)
-    return () => clearInterval(tick.current)
-  }, [phase, idx, paused, step])
+  }, [phase, idx, step, setLeft])
   useEffect(() => {
     if (phase !== 'run' || !step?.sec || paused) return
     if (left <= 0) {
@@ -89,11 +84,11 @@ export function RoutinePlayer({ plan, title, imgDir, summary, startLabel, done, 
   })
 
   return (
-    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget && phase !== 'run') onClose() }}>
+    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget && phase !== 'run') dismissSheet(e, onClose) }}>
       <div className="timer-modal" style={{ padding: '18px 20px 34px', maxHeight: '92vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{title}</div>
-          <button onClick={onClose} aria-label={t('Закрыть')} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
+          <button onClick={e => dismissSheet(e, onClose)} aria-label={t('Закрыть')} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
         </div>
 
         {phase === 'overview' && (
@@ -172,7 +167,7 @@ export function RoutinePlayer({ plan, title, imgDir, summary, startLabel, done, 
             <div style={{ fontSize: 56 }}>{done.emoji}</div>
             <div style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 6px' }}>{done.title}</div>
             <div style={{ fontSize: 14, opacity: 0.6 }}>{done.text}</div>
-            <button onClick={onClose} style={{ ...btn(true), width: '100%', marginTop: 18, fontSize: 16 }}>{done.button}</button>
+            <button onClick={e => dismissSheet(e, onClose)} style={{ ...btn(true), width: '100%', marginTop: 18, fontSize: 16 }}>{done.button}</button>
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { dismissSheet } from '../utils/dismissSheet'
 import { useState } from 'react'
 import { BODY_PARTS, NOTE_KINDS, dateRange, noteKind, noteSpan } from '../data/notes'
 import { NoteIcon } from './NoteIcon'
@@ -45,11 +46,11 @@ export function NoteModal({ date, notes, status, onSave, onDelete, onClose, thm 
   })
 
   return (
-    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="timer-modal-overlay" onClick={e => { if (e.target === e.currentTarget) dismissSheet(e, onClose) }}>
       <div className="timer-modal" style={{ padding: '20px 20px 36px', maxHeight: '88vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{existing ? t('Пометка') : t('Новая пометка')} · {fmt(from)}</div>
-          <button onClick={onClose} aria-label={t('Закрыть')} style={{ background: 'none', border: 'none', color: thm.text50, fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
+          <button onClick={e => dismissSheet(e, onClose)} aria-label={t('Закрыть')} style={{ background: 'none', border: 'none', color: thm.text50, fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>✕</button>
         </div>
 
         {status === 'missing' && (

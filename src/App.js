@@ -1,5 +1,7 @@
 /* eslint-disable no-unused-vars */
+import { dismissSheet } from './utils/dismissSheet'
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react'
+import { useClock } from './utils/useClock'
 import { supabase } from './supabase'
 import { DropdownPicker } from './components/DropdownPicker'
 import { EditModal } from './components/EditModal'
@@ -233,18 +235,16 @@ function Diary({ user }) {
   const [chartData, setChartData] = useState([])
   const [chartPeriod, setChartPeriod] = useState('1M')
   const [musclePeriod, setMusclePeriod] = useState(30)
-  const [timerSecs, setTimerSecs] = useState(null)
   const [timerDuration, setTimerDuration] = useState(90)
-  const timerRef = useRef(null)
   const [showTimerModal, setShowTimerModal] = useState(false)
-  const [timerPaused, setTimerPaused] = useState(false)
+  const [timerPaused, setTimerPaused] = useState(true)
+  const [timerSecs, setTimerSecs] = useClock(null, !timerPaused)
   const [timerMode, setTimerMode] = useState('countdown')
   const [showTimerChoice, setShowTimerChoice] = useState(false)
   const [timerPickerMins, setTimerPickerMins] = useState(1)
   const [timerPickerSecs, setTimerPickerSecs] = useState(30)
-  const [stopwatchSecs, setStopwatchSecs] = useState(0)
   const [stopwatchRunning, setStopwatchRunning] = useState(false)
-  const stopwatchRef = useRef(null)
+  const [stopwatchSecs, setStopwatchSecs] = useClock(0, stopwatchRunning, 1)
   const [prAlert, setPrAlert] = useState(null)
   // ── Achievements ──
   const [allRows, setAllRows] = useState(null)          // every workout with sets (loaded with the records)
@@ -592,7 +592,8 @@ function Diary({ user }) {
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const update = () => setKbHeight(Math.max(0, window.innerHeight - vv.height - vv.offsetTop))
+    const update = () => setKbHeight(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)))
+    update()
     vv.addEventListener('resize', update)
     vv.addEventListener('scroll', update)
     return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update) }
@@ -790,17 +791,11 @@ function Diary({ user }) {
   }, [chartEx, tab, allRows, settings.language])
 
   useEffect(() => {
-    if (timerSecs === null || timerPaused) { clearInterval(timerRef.current); return }
-    if (timerSecs <= 0) { setTimerSecs(null); setTimerPaused(false); if (navigator.vibrate) navigator.vibrate([200,100,200,100,400]); return }
-    timerRef.current = setInterval(() => setTimerSecs(s => (s === null ? null : s - 1)), 1000)
-    return () => clearInterval(timerRef.current)
-  }, [timerSecs, timerPaused])
-
-  useEffect(() => {
-    if (!stopwatchRunning) { clearInterval(stopwatchRef.current); return }
-    stopwatchRef.current = setInterval(() => setStopwatchSecs(s => s+1), 1000)
-    return () => clearInterval(stopwatchRef.current)
-  }, [stopwatchRunning])
+    if (timerSecs !== 0) return
+    setTimerSecs(null)
+    setTimerPaused(true)
+    navigator.vibrate?.([200,100,200,100,400])
+  }, [timerSecs, setTimerSecs])
 
   useEffect(() => {
     if (!selectedEx) return
@@ -1127,33 +1122,61 @@ function Diary({ user }) {
     setQueue([...q])
   }
   const flushingRef = useRef(false)
-  const flushQueue = async () => {
+  const sendQueue = async () => {
     if (!user || savingRef.current || flushingRef.current || !navigator.onLine) return
     let q
     try { q = readQueue() } catch {
       setSaveError(isEn() ? 'Cannot read offline queue' : 'Не удалось прочитать очередь тренировок')
       return
     }
-    if (!q.length) return
+    if (!q.length) { setQueue([]); return }
     flushingRef.current = true; setQueueSending(true)
+    // Another tab can append a workout while requests are in flight.
+    const ids = new Set(q.map(job => job.id))
+    const checkpoint = jobs => writeQueue([...jobs, ...readQueue().filter(job => !ids.has(job.id))])
     let sent = false
+    const currentNotes = new Map()
     try {
       for (const job of q) {
         for (const it of job.items) {
           if (it.done) continue
           try { await saveExerciseToDb(job.date, it.saveName, it.rows); it.done = true; it.error = false; sent = true }
           catch (e) { if (isNetworkError(e)) throw e; it.error = true }
-          writeQueue(q)
+          checkpoint(q)
         }
         if (job.note && !job.noteDone) {
-          const cur = notes[job.date]
+          if (!currentNotes.has(job.date)) {
+            const { data, error } = await supabase.from('day_notes').select('kind,body_part,text')
+              .eq('user_id', user.id).eq('note_date', job.date).maybeSingle()
+            if (error) continue
+            currentNotes.set(job.date, data)
+          }
+          const cur = currentNotes.get(job.date)
           const text = cur?.text ? `${cur.text}\n${job.note}` : job.note
-          if (await saveNotes([job.date], { kind: cur?.kind || 'note', body_part: cur?.body_part || null, text: text.slice(0, 500) })) job.noteDone = true
+          // Preserve the original text if the connection dropped after the upsert.
+          if (job.expectedText && cur?.text === job.expectedText) {
+            job.noteDone = true
+            checkpoint(q)
+            continue
+          }
+          if (text.length > 500) {
+            job.noteTooLong = true
+            continue
+          }
+          job.noteTooLong = false
+          job.expectedText = text
+          checkpoint(q)
+          const fields = { kind: cur?.kind || 'note', body_part: cur?.body_part || null, text }
+          if (await saveNotes([job.date], fields)) {
+            currentNotes.set(job.date, fields)
+            job.noteDone = true
+            checkpoint(q)
+          }
         }
       }
     } catch { /* retry pending items when connectivity returns */ }
     try {
-      writeQueue(q.filter(j => j.items.some(i => !i.done) || (j.note && !j.noteDone)))
+      checkpoint(q.filter(j => j.items.some(i => !i.done) || (j.note && !j.noteDone)))
     } catch {
       setSaveError(isEn() ? 'Could not update offline storage' : 'Не удалось обновить очередь на устройстве')
     } finally {
@@ -1161,17 +1184,46 @@ function Diary({ user }) {
     }
     if (sent) setDataVersion(v => v + 1)
   }
+  // A captive portal or brief request failure may never trigger an online event.
+  useEffect(() => {
+    if (!online || !queue.length || queueSending || saving) return
+    if (!queue.some(job => job.items.some(i => !i.done && !i.error) ||
+      (job.note && !job.noteDone && !job.noteTooLong))) return
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') flushRef.current()
+    }, 60000)
+    return () => clearInterval(id)
+  }, [online, queue, queueSending, saving])
+
+  const flushQueue = () => navigator.locks?.request
+    ? navigator.locks.request(queueKey(), sendQueue)
+    : sendQueue()
   const flushRef = useRef(flushQueue)
   flushRef.current = flushQueue
 
   const saveWorkout = async () => {
     if (!canSave(workoutExercises) || flushingRef.current || savingRef.current) return
+    const skipped = workoutExercises.reduce((n, ex) =>
+      n + ex.sets.filter(s => !setFilled(s, EXERCISE_TYPE[ex.name])).length, 0)
+    const message = isEn() ? 'Finish and save this workout?' : 'Завершить и сохранить тренировку?'
+    const warning = isEn() ? 'Incomplete sets will be skipped' : 'Незаполненные подходы не сохранятся'
+    if (!window.confirm(skipped ? message + '\n' + warning + ' (' + skipped + ')' : message)) return
     savingRef.current = true
     setSaving(true); setSaveError(null)
     // Every Supabase call is checked: exercises that failed stay on screen (and in the draft) so the
     // user can retry; exercises that were saved are removed so a retry does not duplicate them.
     // Without a connection the exercises go to the offline queue instead and are sent later.
     const savedItems = new Set(), failed = [], offline = []
+    // If the app is closed between two requests, only restore unsent exercises.
+    const markSaved = item => {
+      savedItems.add(item)
+      const pending = workoutExercises.filter(ex => !savedItems.has(ex))
+      try {
+        const key = 'gymBroDraft_' + user.id
+        if (!pending.length) localStorage.removeItem(key)
+        else localStorage.setItem(key, JSON.stringify({ date: workoutDate, exercises: pending, note: workoutNote, savedAt: Date.now() }))
+      } catch { /* the normal draft effect retries when the form updates */ }
+    }
     for (const exItem of workoutExercises) {
       const exType = EXERCISE_TYPE[exItem.name] || 'light'
       const exIsTimed = exType === 'timed'
@@ -1187,7 +1239,7 @@ function Diary({ user }) {
       if (!navigator.onLine) { offline.push({ exItem, saveName, rows }); continue }
       try {
         await saveExerciseToDb(workoutDate, saveName, rows)
-        savedItems.add(exItem)
+        markSaved(exItem)
       } catch (e) {
         if (isNetworkError(e)) offline.push({ exItem, saveName, rows })
         else failed.push(exItem)
@@ -1197,7 +1249,7 @@ function Diary({ user }) {
     if (offline.length) {
       try {
         writeQueue([...readQueue(), { id: Date.now(), date: workoutDate, items: offline.map(o => ({ saveName: o.saveName, rows: o.rows })), note: failed.length ? '' : noteToSave }])
-        offline.forEach(o => savedItems.add(o.exItem))
+        offline.forEach(o => markSaved(o.exItem))
       } catch {
         failed.push(...offline.map(o => o.exItem))
       }
@@ -1211,7 +1263,7 @@ function Diary({ user }) {
       setTimeout(() => setSaveError(null), 8000)
       return
     }
-    // Everything is in the database: clear the workout and its draft right away. Clearing the state (not only
+    // All exercises are saved or queued: clear the workout and its draft right away. Clearing the state (not only
     // localStorage) matters: while the exercises stay on screen any later state change rewrites the draft,
     // and the next app start would restore an already saved workout.
     const finished = workoutExercises
@@ -1226,12 +1278,14 @@ function Diary({ user }) {
       setTimeout(() => setStreakAlert(null), 6000)
       return
     }
-    // Workout note → the day's note (appended to an existing note of that day)
+    // Queue only the note when the connection drops after all exercises were saved.
     if (noteToSave) {
-      const cur = notes[workoutDate]
-      const text = cur?.text ? `${cur.text}\n${noteToSave}` : noteToSave
-      const ok = await saveNotes([workoutDate], { kind: cur?.kind || 'note', body_part: cur?.body_part || null, text: text.slice(0, 500) })
-      if (!ok) { setSaveError(t('Тренировка сохранена, а заметка — нет. Пометки ещё не настроены в базе.')); setTimeout(() => setSaveError(null), 8000) }
+      try {
+        writeQueue([...readQueue(), { id: Date.now(), date: workoutDate, items: [], note: noteToSave }])
+        await flushRef.current()
+      } catch {
+        setSaveError(isEn() ? 'Workout saved, but the note could not be stored.' : 'Тренировка сохранена, но записать заметку не удалось.')
+      }
     }
     try {
       const thisM2 = localDateStr(new Date()).slice(0,7)
@@ -1361,7 +1415,7 @@ function Diary({ user }) {
 
 
   return (
-    <div className="app" data-theme={settings.theme}>
+    <div className="app" aria-busy={saving} data-theme={settings.theme} data-training={workoutStarted || workoutExercises.length > 0} style={{'--keyboard': kbHeight + 'px'}}>
       {showOnboard && (
         <div className="onboard-overlay">
           <div className="onboard-card">
@@ -1390,7 +1444,7 @@ function Diary({ user }) {
             borderRadius:10,padding:'0',width:36,height:36,cursor:'pointer',color:'var(--accent)',
             fontSize:18,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0
           }}><VicIcon name="kettlebell" size={22}/></button>
-          <button onClick={() => { const isOpen=timerSecs!==null||stopwatchRunning||timerMode==='stopwatch'; if(isOpen){setTimerSecs(null);setTimerPaused(false);setStopwatchRunning(false);setStopwatchSecs(0);setTimerMode('countdown')}else{setTimerSecs(timerDuration);setTimerPaused(true)} }} style={{
+          <button aria-label={isEn() ? 'Timer and stopwatch' : 'Таймер и секундомер'} onClick={() => { const isOpen=timerSecs!==null||stopwatchRunning||timerMode==='stopwatch'; if(isOpen){setTimerSecs(null);setTimerPaused(true);setStopwatchRunning(false);setStopwatchSecs(0);setTimerMode('countdown')}else{setTimerSecs(timerDuration);setTimerPaused(true)} }} style={{
             background: (timerSecs!==null||stopwatchRunning||timerMode==='stopwatch') ? 'rgba(var(--accent-rgb),0.08)' : thm.btnBg,
             border: (timerSecs!==null||stopwatchRunning||timerMode==='stopwatch') ? '1.5px solid var(--accent)' : `1px solid ${thm.btnBorder}`,
             borderRadius:10,padding:'0',width:36,height:36,cursor:'pointer',
@@ -1428,7 +1482,11 @@ function Diary({ user }) {
             background:'rgba(var(--accent-rgb),0.1)',border:'1px solid rgba(var(--accent-rgb),0.3)',color:thm.text85}}>
             <span style={{fontSize:16}}>{online ? '⏳' : '📴'}</span>
             <span style={{flex:1}}>
-              {n === 0 ? t('Нет интернета. Тренировку можно записать — она сохранится на телефоне и отправится позже.')
+              {queue.some(j => j.noteTooLong)
+                ? (isEn() ? 'Shorten the daily note to fit 500 characters, then retry.' : 'Сократи заметку за день до 500 знаков вместе с новой записью и нажми «Отправить».')
+                : n > 0 && queue.every(j => j.items.every(i => i.done))
+                ? (isEn() ? 'Workout saved. Notes pending sync.' : 'Тренировка сохранена. Заметки ждут отправки.')
+                : n === 0 ? t('Нет интернета. Тренировку можно записать — она сохранится на телефоне и отправится позже.')
                 : !online ? t('Ждут отправки: {w}. Отправятся, когда появится интернет.', { w: workoutsN(n) })
                 : queueSending ? t('Отправляю: {w}…', { w: workoutsN(n) })
                 : hasError ? t('Не удалось отправить: {w}. Попробуй ещё раз.', { w: workoutsN(n) })
@@ -1449,14 +1507,14 @@ function Diary({ user }) {
       )}
 
       {tab === 'add' && (
-        <div className="section">
+        <div className="section" inert={saving}>
 
           {(timerSecs !== null || stopwatchRunning || timerMode === 'stopwatch') && (
             <div style={{background: timerMode==='stopwatch' ? 'linear-gradient(135deg,rgba(var(--accent-rgb),0.1),rgba(var(--accent-rgb),0.05))' : 'linear-gradient(135deg,rgba(var(--accent-rgb),0.1),rgba(var(--accent-rgb),0.05))',border: timerMode==='stopwatch' ? '1px solid rgba(var(--accent-rgb),0.2)' : '1px solid rgba(var(--accent-rgb),0.2)',borderRadius:20,padding:'16px 18px',marginBottom:16}}>
               <div style={{display:'flex',gap:8,marginBottom:12}}>
                 <button onClick={()=>{setTimerMode('countdown');setStopwatchRunning(false);setStopwatchSecs(0);if(timerSecs===null){setTimerSecs(timerDuration);setTimerPaused(true)}}} style={{flex:1,padding:'7px 0',borderRadius:10,border:'none',cursor:'pointer',fontSize:13,fontWeight:700,background:timerMode==='countdown'?'rgba(var(--accent-rgb),0.2)':'rgba(255,255,255,0.06)',color:timerMode==='countdown'?'var(--accent)':'rgba(255,255,255,0.4)'}}>{t('⏱ Таймер')}</button>
-                <button onClick={()=>{setTimerMode('stopwatch');setTimerSecs(null);setTimerPaused(false)}} style={{flex:1,padding:'7px 0',borderRadius:10,border:'none',cursor:'pointer',fontSize:13,fontWeight:700,background:timerMode==='stopwatch'?'rgba(var(--accent-rgb),0.2)':'rgba(255,255,255,0.06)',color:timerMode==='stopwatch'?'var(--accent)':'rgba(255,255,255,0.4)'}}>{t('⏲ Секундомер')}</button>
-                <button onClick={()=>{setTimerSecs(null);setTimerPaused(false);setStopwatchRunning(false);setStopwatchSecs(0);setTimerMode('countdown')}} style={{width:32,height:32,borderRadius:10,border:'none',cursor:'pointer',background:'rgba(255,255,255,0.06)',color:'rgba(255,255,255,0.35)',fontSize:13,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✕</button>
+                <button onClick={()=>{setTimerMode('stopwatch');setTimerSecs(null);setTimerPaused(true)}} style={{flex:1,padding:'7px 0',borderRadius:10,border:'none',cursor:'pointer',fontSize:13,fontWeight:700,background:timerMode==='stopwatch'?'rgba(var(--accent-rgb),0.2)':'rgba(255,255,255,0.06)',color:timerMode==='stopwatch'?'var(--accent)':'rgba(255,255,255,0.4)'}}>{t('⏲ Секундомер')}</button>
+                <button onClick={()=>{setTimerSecs(null);setTimerPaused(true);setStopwatchRunning(false);setStopwatchSecs(0);setTimerMode('countdown')}} style={{width:32,height:32,borderRadius:10,border:'none',cursor:'pointer',background:'rgba(255,255,255,0.06)',color:'rgba(255,255,255,0.35)',fontSize:13,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✕</button>
               </div>
               {/* Both modes are stacked in one grid cell so the panel keeps the same height when switching */}
               <div style={{display:'grid'}}>
@@ -1534,7 +1592,7 @@ function Diary({ user }) {
                 <div className="start-halo" style={{position:'relative',zIndex:1,width:196,height:196,borderRadius:'50%',background:'rgba(var(--accent-rgb),0.12)',display:'flex',alignItems:'center',justifyContent:'center'}}>
                   <button className="start-btn" onClick={()=>{ if (!workoutExercises.length) setWorkoutDate(localDateStr(new Date())); setWorkoutStarted(true) }}
                     onMouseDown={e=>press(e,0.95)} onMouseUp={e=>press(e,1)} onMouseLeave={e=>press(e,1)}
-                    onTouchStart={e=>press(e,0.95)} onTouchEnd={e=>press(e,1)}
+                    onTouchStart={e=>press(e,0.95)} onTouchEnd={e=>press(e,1)} onTouchCancel={e=>press(e,1)}
                     style={{width:164,height:164,borderRadius:'50%',border:'none',cursor:'pointer',background:'var(--accent)',color:'#000',
                       fontSize:resume?16:20,fontWeight:900,letterSpacing:'3px',boxShadow:'0 0 48px rgba(var(--accent-rgb),0.45)',transition:'filter 0.15s'}}>
                     {resume ? t('ПРОДОЛЖИТЬ') : t('НАЧАТЬ')}
@@ -1583,7 +1641,10 @@ function Diary({ user }) {
                       <span style={{fontSize:12,color:thm.text30,marginRight:4}}>{exType2==='cardio' ? (ex.sets.some(s=>setFilled(s,exType2)) ? fmtMinutes(ex.sets.reduce((a,s)=>a+(s.min||0)*60,0)) : '') : `${ex.sets.filter(s=>setFilled(s,exType2)).length} ${t('подх.')}`}</span>
                       <span style={{color:thm.text40,fontSize:20,display:'inline-block',transform:isOpen?'rotate(180deg)':'none',transition:'transform 0.2s',padding:'2px 8px',minWidth:32,textAlign:'center'}}>▼</span>
                     </button>
-                      <button onClick={e=>{e.stopPropagation();setWorkoutExercises(prev=>prev.filter((_,i)=>i!==exIdx))}}
+                      <button onClick={e=>{e.stopPropagation()
+                        if (ex.sets.some(s => Object.values(s).some(v => Number(v) > 0)) &&
+                            !window.confirm(t('Удалить это упражнение из тренировки?'))) return
+                        setWorkoutExercises(prev=>prev.filter((_,i)=>i!==exIdx))}}
                         style={{background:'rgba(255,59,48,0.1)',border:'none',borderRadius:8,padding:'4px 8px',color:'#FF453A',cursor:'pointer',fontSize:12,fontWeight:700,marginRight:4}}>✕</button>
                     </div>
                     {isOpen && (
@@ -1690,7 +1751,7 @@ function Diary({ user }) {
                                 </div>
                               ))}
                               <div className="set-btns" style={{marginTop:4}}>
-                                <button className="set-btn" onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:[...e.sets,{weight:e.sets[e.sets.length-1]?.weight||0,reps:e.sets[e.sets.length-1]?.reps||0,timedWeight:e.sets[e.sets.length-1]?.timedWeight||0,min:e.sets[e.sets.length-1]?.min||0}]}))}>{exType2==='cardio' ? t('➕ Отрезок') : t('➕ Подход')}</button>
+                                <button className="set-btn" onClick={()=>{navigator.vibrate?.(12);setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:[...e.sets,{weight:e.sets[e.sets.length-1]?.weight||0,reps:e.sets[e.sets.length-1]?.reps||0,timedWeight:e.sets[e.sets.length-1]?.timedWeight||0,min:e.sets[e.sets.length-1]?.min||0}]}))}}>{exType2==='cardio' ? t('➕ Отрезок') : t('➕ Подход')}</button>
                                 <button className="set-btn" onClick={()=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.length>1?e.sets.slice(0,-1):e.sets}))} style={{opacity:ex.sets.length<=1?0.35:1}}>{t('➖ Убрать')}</button>
                               </div>
                             </>
@@ -1863,7 +1924,7 @@ function Diary({ user }) {
       })()}
 
       {showExModal && (
-        <div className="modal-overlay" style={{paddingBottom:kbHeight}} onClick={e=>{if(e.target.classList.contains('modal-overlay')){setShowExModal(false);setModalSearch('')}}}>
+        <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>{setShowExModal(false);setModalSearch('')})}}>
           <div className="modal">
             <div className="modal-handle"/>
             <div className="modal-hdr">
@@ -1888,7 +1949,7 @@ function Diary({ user }) {
       )}
 
       {calDayModal && (
-        <div className="modal-overlay" onClick={e=>{if(e.target.classList.contains('modal-overlay'))setCalDayModal(null)}}>
+        <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setCalDayModal(null))}}>
           <div className="modal">
             <div className="modal-handle"/>
             <div className="modal-hdr"><div className="modal-title" style={{marginBottom:0}}>{formatDateShort(calDayModal.date)}</div></div>
@@ -2154,12 +2215,12 @@ function Diary({ user }) {
           'Молотки': '/images/hammer_curl-motion.webp',
         })[name]
         return (
-          <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setExDetailModal(null)}}>
+          <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
             <div className="modal" style={{background:thm.modalBg}}>
               <div className="modal-handle" style={{background:isDark?'rgba(255,255,255,0.15)':'rgba(0,0,0,0.12)'}}/>
               <div style={{padding:'14px 18px 0',display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
                 <span style={{fontSize:17,fontWeight:700,color:thm.text}}>{exName(name)}</span>
-                <button onClick={()=>setExDetailModal(null)} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
+                <button onClick={e=>dismissSheet(e,()=>setExDetailModal(null))} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <div className="modal-body">
                 {img && <img src={motionSrc || img} alt={exName(name)}
@@ -2276,7 +2337,7 @@ function Diary({ user }) {
 
       {/* Export Period Modal */}
       {showExportModal && (
-        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)'}}
+        <div className="dialog-backdrop" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)'}}
           onClick={e=>{if(e.target===e.currentTarget)setShowExportModal(false)}}>
           <div style={{background:thm.overlayCard,borderRadius:20,padding:'28px 24px',width:'calc(100% - 48px)',maxWidth:340,border:`1px solid ${thm.border}`}}>
             <div style={{fontSize:17,fontWeight:700,color:thm.text,marginBottom:6,textAlign:'center'}}>{t('📤 Экспорт тренировок')}</div>
@@ -2296,7 +2357,7 @@ function Diary({ user }) {
 
       {/* Clear History Confirmation Modal */}
       {showClearConfirm && (
-        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)'}}
+        <div className="dialog-backdrop" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)'}}
           onClick={e=>{if(e.target===e.currentTarget)setShowClearConfirm(false)}}>
           <div style={{background:thm.overlayCard,borderRadius:20,padding:'28px 24px',width:'calc(100% - 48px)',maxWidth:320,border:`1px solid ${thm.border}`}}>
             <div style={{fontSize:32,textAlign:'center',marginBottom:12}}>🗑</div>
@@ -2316,12 +2377,12 @@ function Diary({ user }) {
       {showStreakModal && (() => {
         const rank = getRank(streak)
         return (
-          <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowStreakModal(false)}}>
+          <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setShowStreakModal(false))}}>
             <div className="modal" style={{background:thm.modalBg,maxHeight:'88dvh'}}>
               <div className="modal-handle" style={{background:isDark?'rgba(255,255,255,0.15)':'rgba(0,0,0,0.12)'}}/>
               <div style={{padding:'16px 20px 0',display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
                 <span style={{fontSize:17,fontWeight:700,color:thm.text}}>{t('Достижения')}</span>
-                <button onClick={()=>setShowStreakModal(false)} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
+                <button onClick={e=>dismissSheet(e,()=>setShowStreakModal(false))} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <AchTabs tab={achTab} setTab={setAchTab} thm={thm} isDark={isDark}/>
               <div style={{overflowY:'auto',padding:'16px 20px 32px',flex:1}}>
@@ -2387,7 +2448,7 @@ function Diary({ user }) {
 
               {/* Edit set modal */}
               {editSetModal && (
-                <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:1000,display:'flex',alignItems:'flex-end',justifyContent:'center'}} onClick={()=>setEditSetModal(null)}>
+                <div className="dialog-backdrop" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',zIndex:1000,display:'flex',alignItems:'flex-end',justifyContent:'center'}} onClick={()=>setEditSetModal(null)}>
                   <div style={{background:'#1C1C1E',borderRadius:'20px 20px 0 0',padding:24,width:'100%',maxWidth:480}} onClick={e=>e.stopPropagation()}>
                     <div style={{fontSize:17,fontWeight:700,color:'rgba(255,255,255,0.9)',marginBottom:20}}>{t('Изменить подход')}</div>
                     {editSetModal.isTimed ? (
@@ -2427,7 +2488,7 @@ function Diary({ user }) {
 
               {/* Onboarding modal */}
               {planOnboarding && (
-                <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.85)',zIndex:1001,display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+                <div className="dialog-backdrop" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.85)',zIndex:1001,display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
                   <div style={{background:'#1C1C1E',borderRadius:24,padding:28,maxWidth:360,width:'100%',textAlign:'center'}}>
                     <div style={{fontSize:36,marginBottom:16}}>👋</div>
                     <div style={{fontSize:20,fontWeight:700,color:'rgba(255,255,255,0.9)',marginBottom:12}}>{t('Первая тренировка')}</div>
@@ -2445,7 +2506,7 @@ function Diary({ user }) {
 
               {/* Rating modal */}
               {showRatingModal && pendingRatingPlan && (
-                <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.85)',zIndex:1001,display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+                <div className="dialog-backdrop" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.85)',zIndex:1001,display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
                   <div style={{background:'#1C1C1E',borderRadius:24,padding:28,maxWidth:360,width:'100%',textAlign:'center'}}>
                     <div style={{fontSize:22,fontWeight:700,color:'rgba(255,255,255,0.9)',marginBottom:20}}>{t('Как прошла тренировка? 💪')}</div>
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:20}}>
@@ -2483,7 +2544,7 @@ function Diary({ user }) {
               )}
 
 
-      <div className="nav-bar">
+      <div className="nav-bar" inert={saving}>
         {[{id:'add',icon:'barbell',label:t('Тренировка')},{id:'history',icon:'book',label:t('История')},{id:'progress',icon:'stairs',label:t('Прогресс')},{id:'exercises',icon:'manual',label:t('Упражнения')}].map(t=>(
           <div key={t.id} className="nav-item" style={{opacity:tab===t.id?1:0.62}} onClick={()=>{setTab(t.id);if(t.id!=='add'){setWorkoutStarted(false);setSelectedEx(null)}}}>
             <span className="nav-icon"><VicIcon name={t.icon} size={26} color={tab===t.id?'var(--accent)':thm.text70}/></span>

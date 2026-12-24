@@ -4,6 +4,8 @@
    Supabase requests are not touched (other origin): offline data and saving are handled in the app. */
 const SHELL = 'gymbro-shell-v1'
 const ASSETS = 'gymbro-assets-v1'
+const MOTION = 'gymbro-motion-v1'
+const BUNDLES = 'gymbro-bundles-v1'
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -13,7 +15,8 @@ self.addEventListener('install', (event) => {
     try {
       const res = await fetch('/asset-manifest.json', { cache: 'no-store' })
       const files = Object.values((await res.json()).files || {}).filter(f => typeof f === 'string' && /\.(js|css)$/.test(f))
-      await (await caches.open(ASSETS)).addAll(files)
+      await (await caches.open(BUNDLES)).addAll(files)
+      await trim(BUNDLES, 24)
     } catch (e) { /* will be cached on first use */ }
     self.skipWaiting()
   })())
@@ -21,8 +24,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = [SHELL, ASSETS]
-    for (const k of await caches.keys()) if (!keep.includes(k)) await caches.delete(k)
+    const keep = [SHELL, ASSETS, MOTION, BUNDLES]
+    for (const k of await caches.keys()) if (k.startsWith('gymbro-') && !keep.includes(k)) await caches.delete(k)
     await self.clients.claim()
   })())
 })
@@ -45,7 +48,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       try {
         const res = await fetch(req)
-        if (res.ok) (await caches.open(SHELL)).put('/', res.clone())
+        if (res.ok) event.waitUntil(storeResponse(SHELL, '/', res.clone()))
         return res
       } catch (e) {
         return (await caches.match('/')) || Response.error()
@@ -61,7 +64,12 @@ self.addEventListener('fetch', (event) => {
       if (hit) return hit
       try {
         const res = await fetch(req)
-        if (res.ok) { const c = await caches.open(ASSETS); c.put(req, res.clone()); trim(ASSETS, 300) }
+        if (res.ok) {
+          const motion = url.pathname.endsWith('-motion.webp')
+          const bundle = url.pathname.startsWith('/static/')
+          const name = bundle ? BUNDLES : motion ? MOTION : ASSETS
+          event.waitUntil(storeResponse(name, req, res.clone(), bundle ? 24 : motion ? 12 : 300))
+        }
         return res
       } catch (e) {
         return hit || Response.error()
@@ -69,3 +77,13 @@ self.addEventListener('fetch', (event) => {
     })())
   }
 })
+
+async function storeResponse(name, request, response, limit) {
+  try {
+    const cache = await caches.open(name)
+    await cache.put(request, response)
+    if (limit) await trim(name, limit)
+  } catch {
+    // A full cache must not prevent a successful network response reaching the app.
+  }
+}
