@@ -2233,6 +2233,11 @@ function Diary({ user }) {
           'Тяга гантелей на наклонной скамье': '/images/chest_supported_row-motion.webp',
           'Пуловер': '/images/pullover-motion.webp',
           'Французский жим': '/images/french_press-motion.webp',
+          'Выпады': '/images/lunges-motion.webp',
+          'Болгарские выпады': '/images/bulgarian_split_squat-motion.webp',
+          'Выпады в Смите': '/images/smith_lunge-motion.webp',
+          'Зашагивания на тумбу': '/images/step_up-motion.webp',
+          'Подъём на носки стоя': '/images/standing_calf_raise-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
