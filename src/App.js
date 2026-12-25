@@ -1,6 +1,7 @@
 /* eslint-disable no-unused-vars */
 import { dismissSheet } from './utils/dismissSheet'
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react'
+import { useLaunchScreen } from './components/Splash'
+import { useState, useLayoutEffect, useEffect, useRef, useCallback, useMemo, memo } from 'react'
 import { useClock } from './utils/useClock'
 import { supabase } from './supabase'
 import { DropdownPicker } from './components/DropdownPicker'
@@ -153,15 +154,8 @@ export default function App() {
     return () => { active = false; subscription.unsubscribe() }
   }, [])
 
-  // Loading state
-  if (user === undefined) return (
-    <div style={{minHeight:'100vh',background:'#000',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
-      <div style={{width:120,height:120,borderRadius:28,overflow:'hidden',border:'2px solid rgba(255,255,255,0.08)'}}>
-        <img src="/images/gymbro_logo.webp" alt="Gym BRO" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-      </div>
-      <div style={{fontSize:24,fontWeight:700,color:'#fff',marginTop:16,letterSpacing:1}}>Gym BRO</div>
-    </div>
-  )
+  useLaunchScreen(user !== undefined)
+  if (user === undefined) return null
   if (!user) return <AuthScreen />
   return <Diary key={user.id} user={user} />
 }
@@ -319,7 +313,10 @@ function Diary({ user }) {
   const [workoutNote, setWorkoutNote] = useState('')
   const [workoutNoteOpen, setWorkoutNoteOpen] = useState(false)
   const [showStretch, setShowStretch] = useState(false)
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  const [settings, setSettings] = useState(() => ({
+    ...DEFAULT_SETTINGS,
+    theme: user.user_metadata?.settings?.theme || document.documentElement.dataset.launch || DEFAULT_SETTINGS.theme
+  }))
   setPrefs(settings) // language and units for t() / formatters during this render
   // accent colour as CSS variables (cheap, idempotent)
   useEffect(() => { applyAccent(settings.accent) }, [settings.accent])
@@ -620,9 +617,11 @@ function Diary({ user }) {
 
 
 
-  useEffect(() => {
-    document.body.style.background = settings.theme === 'light' ? '#f2f2f7' : '#000'
-    return () => { document.body.style.background = '' }
+  useLayoutEffect(() => {
+    const theme = settings.theme === 'light' ? 'light' : 'dark'
+    document.documentElement.dataset.launch = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f2f2f7' : '#000000')
+    try { localStorage.setItem('gymBroLaunchTheme', theme) } catch {}
   }, [settings.theme])
 
   // Track virtual keyboard height for iOS Safari
@@ -2235,7 +2234,7 @@ function Diary({ user }) {
           'Бабочка': '/images/pec_deck-motion.webp',
           'Сведение ног в тренажёре': '/images/hip_adduction-motion.webp',
           'Разведение ног в тренажёре': '/images/hip_abduction-motion.webp',
-          'Вертикальный жим': '/images/machine_shoulder_press-motion.webp?v=2',
+          'Вертикальный жим': '/images/machine_shoulder_press-motion.webp?v=3',
           'Жим в тренажёре на грудь': '/images/machine_chest_press-motion.webp?v=2',
           'Подъём на икры сидя': '/images/seated_calf_raise-motion.webp?v=2',
           'Сгибания на скамье Скотта': '/images/scott_curl-motion.webp?v=2',

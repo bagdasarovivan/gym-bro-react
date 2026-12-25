@@ -5,6 +5,28 @@
     <link rel="icon" href="%PUBLIC_URL%/images/gymbro_icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <meta name="theme-color" content="#000000" />
+    <style>
+      :root { --launch-bg:#000; --launch-fg:#fff }
+      :root[data-launch="light"] { --launch-bg:#f2f2f7; --launch-fg:#1c1c1e }
+      html, body { margin:0; background:var(--launch-bg) }
+      #launch { position:fixed; inset:0; z-index:10000; background:var(--launch-bg);
+        color:var(--launch-fg); display:flex; flex-direction:column; align-items:center;
+        justify-content:center; gap:16px; font:700 24px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+        letter-spacing:1px; transition:opacity .25s ease }
+      #launch img { width:120px; height:120px; object-fit:cover; border-radius:28px }
+      #launch.leaving { opacity:0; pointer-events:none }
+      @media (prefers-reduced-motion:reduce) { #launch { transition:none } }
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem('gymBroLaunchTheme') === 'light') {
+          document.documentElement.dataset.launch = 'light';
+          document.querySelector('meta[name="theme-color"]').content = '#f2f2f7';
+        }
+      } catch (e) {}
+    </script>
+    <link rel="apple-touch-startup-image" href="%PUBLIC_URL%/launch-828x1792.png"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
     <meta
       name="description"
       content="Gym Bro - Your workout companion"
@@ -19,7 +41,8 @@
     <title>Gym Bro</title>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <noscript><style>#launch{display:none}body{color:var(--launch-fg)}</style>You need to enable JavaScript to run this app.</noscript>
+    <div id="launch" role="status"><img src="%PUBLIC_URL%/images/gymbro_logo.webp" alt="" />Gym BRO</div>
     <div id="root"></div>
   </body>
 </html>

@@ -2,7 +2,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
-import { Splash } from './components/Splash';
 import reportWebVitals from './reportWebVitals';
 
 // WebKit can allow pinch zoom even with a fixed viewport scale.
@@ -18,7 +17,6 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
     <App />
-    <Splash />
   </React.StrictMode>
 );
 
