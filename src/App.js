@@ -2248,6 +2248,11 @@ function Diary({ user }) {
           'Стульчик у стены': '/images/wall_sit-motion.webp',
           'Уголок на брусьях': '/images/l_sit-motion.webp',
           'Лодочка': '/images/superman_hold-motion.webp',
+          'Вис на турнике': '/images/dead_hang-motion.webp',
+          'Вис на согнутых руках': '/images/flexed_arm_hang-motion.webp',
+          'Удержание гантелей стоя': '/images/dumbbell_hold-motion.webp',
+          'Удержание блинов пальцами': '/images/plate_pinch-motion.webp',
+          'Удержание в нижней точке отжимания': '/images/pushup_hold-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
