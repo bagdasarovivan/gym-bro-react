@@ -2238,6 +2238,11 @@ function Diary({ user }) {
           'Выпады в Смите': '/images/smith_lunge-motion.webp',
           'Зашагивания на тумбу': '/images/step_up-motion.webp',
           'Подъём на носки стоя': '/images/standing_calf_raise-motion.webp',
+          'Подъём ног лёжа': '/images/lying_leg_raise-motion.webp',
+          'Мёртвый жук': '/images/dead_bug-motion.webp',
+          'Велосипед на пресс': '/images/bicycle_crunch-motion.webp',
+          'Ягодичный мост': '/images/hip_thrust-motion.webp',
+          'Скручивания': '/images/crunches-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
