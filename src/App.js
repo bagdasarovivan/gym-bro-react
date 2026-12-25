@@ -2243,6 +2243,11 @@ function Diary({ user }) {
           'Велосипед на пресс': '/images/bicycle_crunch-motion.webp',
           'Ягодичный мост': '/images/hip_thrust-motion.webp',
           'Скручивания': '/images/crunches-motion.webp',
+          'Ягодичный мост в статике': '/images/glute_bridge_hold-motion.webp',
+          'Обратная планка': '/images/reverse_plank-motion.webp',
+          'Стульчик у стены': '/images/wall_sit-motion.webp',
+          'Уголок на брусьях': '/images/l_sit-motion.webp',
+          'Лодочка': '/images/superman_hold-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
