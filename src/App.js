@@ -96,6 +96,25 @@ const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 
 const categoryOf = name => isStaticHold(name) ? 'static' : isCardio(name) ? 'cardio' : 'strength'
 
+function ExercisePicture({ image, motion, label }) {
+  const [ready, setReady] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const fit = { width:'100%', height:'100%', objectFit:'contain', display:'block' }
+  if (!motion) return missing
+    ? <div className="ex-detail-ph">💪</div>
+    : <img className="ex-detail-img" src={image} alt={label} onError={()=>setMissing(true)} />
+  return (
+    <div className="ex-detail-img" role="img" aria-label={label}
+      style={{width:159, position:'relative', overflow:'hidden', background:'#fff'}}>
+      {!ready && (missing
+        ? <div className="ex-detail-ph">💪</div>
+        : <img src={image} alt="" style={fit} onError={()=>setMissing(true)} />)}
+      <img src={motion} alt="" decoding="async" onLoad={()=>setReady(true)} onError={()=>setReady(false)}
+        style={{...fit, position:'absolute', inset:0, opacity:ready ? 1 : 0}} />
+    </div>
+  )
+}
+
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading, null = not logged in
   useEffect(() => { const s = document.createElement('style'); s.textContent = CSS_ALL; document.head.appendChild(s); return () => document.head.removeChild(s) }, [])
@@ -2240,7 +2259,7 @@ function Diary({ user }) {
           'Подъём на носки стоя': '/images/standing_calf_raise-motion.webp',
           'Подъём ног лёжа': '/images/lying_leg_raise-motion.webp',
           'Мёртвый жук': '/images/dead_bug-motion.webp',
-          'Велосипед на пресс': '/images/bicycle_crunch-motion.webp',
+          'Велосипед на пресс': '/images/bicycle_crunch-motion.webp?v=2',
           'Ягодичный мост': '/images/hip_thrust-motion.webp',
           'Скручивания': '/images/crunches-motion.webp',
           'Ягодичный мост в статике': '/images/glute_bridge_hold-motion.webp',
@@ -2263,15 +2282,7 @@ function Diary({ user }) {
                 <button onClick={e=>dismissSheet(e,()=>setExDetailModal(null))} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <div className="modal-body">
-                {img && <img src={motionSrc || img} alt={exName(name)}
-                  className="ex-detail-img" style={motionSrc ? {width:159,objectFit:'contain',background:'#fff'} : undefined}
-                  decoding="async" onError={e=>{
-                    const el = e.currentTarget
-                    if (el.getAttribute('src') !== img) { el.src = img; return }
-                    el.style.display = 'none'
-                    el.nextSibling.style.display = 'flex'
-                  }}/>}
-                 {img && <div className="ex-detail-ph" style={{display:'none'}}>💪</div>}
+                {img && <ExercisePicture key={name} image={img} motion={motionSrc} label={exName(name)} />}
                 <div className="ex-detail-muscles">
                   {primaryMusclesDetail.map(m => (
                     <span key={m} className="ex-detail-muscle-tag">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
