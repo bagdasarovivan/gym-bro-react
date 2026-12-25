@@ -96,33 +96,37 @@ const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 
 const categoryOf = name => isStaticHold(name) ? 'static' : isCardio(name) ? 'cardio' : 'strength'
 
-function ExercisePicture({ image, motion, label, english }) {
+function ExercisePicture({ image, motion, label, english, children }) {
   const [status, setStatus] = useState('idle')
   const [missing, setMissing] = useState(false)
-  const active = status === 'loading' || status === 'playing'
-  const fit = { width:'100%', height:'100%', objectFit:'contain', display:'block' }
-  if (!motion) return missing
-    ? <div className="ex-detail-ph">💪</div>
-    : <img className="ex-detail-img" src={image} alt={label} onError={()=>setMissing(true)} />
-  const captions = english
-    ? { idle:'Show technique', loading:'Cancel loading', playing:'Stop', error:'Try again' }
-    : { idle:'Показать технику', loading:'Отменить загрузку', playing:'Остановить', error:'Повторить' }
+  const loading = status === 'loading'
+  const playing = status === 'playing'
+  const failed = status === 'error'
   return (
     <>
-      <div className="ex-detail-img" role="img" aria-label={label}
-        style={{width:active ? 234 : 159, maxWidth:'100%', height:active ? 156 : 120,
-          marginBottom:10, position:'relative', overflow:'hidden', background:'#fff'}}>
-        {missing ? <div className="ex-detail-ph">💪</div> : <img src={image} alt="" style={fit} onError={()=>setMissing(true)} />}
-        {active && <img src={motion} alt="" decoding="async"
+      {image && <div className="ex-detail-img" role="img" aria-label={label}>
+        {missing ? <div className="ex-detail-ph">💪</div> : <img src={image} alt="" onError={()=>setMissing(true)} />}
+        {(loading || playing) && <img src={motion} alt="" decoding="async"
           onLoad={()=>setStatus('playing')} onError={()=>setStatus('error')}
-          style={{...fit, position:'absolute', inset:0, background:'#fff', opacity:status === 'playing' ? 1 : 0}} />}
+          style={{opacity:playing ? 1 : 0}} />}
+      </div>}
+      <div className={motion ? 'technique-row' : undefined}>
+        {children}
+        {motion && <div className="technique-control">
+          {loading && <div className="technique-loader" role="status">
+            <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M10 14 8 9C6 1 26 1 24 9L22 14" stroke="currentColor" strokeWidth="3.5" fill="none"/>
+              <path d="M10 11Q16 9 22 11C30 14 30 25 23 29H9C2 25 2 14 10 11Z" fill="currentColor"/>
+              <path d="M9 20Q9 16 13 15" stroke="#fff" strokeWidth="2" opacity=".8" fill="none" strokeLinecap="round"/>
+            </svg>
+            {english ? 'Loading…' : 'Загрузка…'}
+          </div>}
+          {!loading && !playing && <button type="button" onClick={()=>setStatus('loading')}>
+            {failed ? (english ? 'Try again' : 'Повторить') : (english ? 'Show technique' : 'Показать технику')}
+          </button>}
+        </div>}
       </div>
-      <button type="button" onClick={()=>setStatus(active ? 'idle' : 'loading')}
-        style={{display:'block', margin:'0 auto 14px', minHeight:44, padding:'8px 18px',
-          borderRadius:22, border:'none', background:'var(--accent)', color:'#000', fontSize:14, fontWeight:700, cursor:'pointer'}}>
-        {captions[status]}
-      </button>
-      {status === 'error' && <div role="status" style={{textAlign:'center',fontSize:13}}>
+      {failed && <div role="status" style={{textAlign:'center',fontSize:13}}>
         {english ? 'Could not load the animation.' : 'Не удалось загрузить анимацию.'}
       </div>}
     </>
@@ -2296,15 +2300,16 @@ function Diary({ user }) {
                 <button onClick={e=>dismissSheet(e,()=>setExDetailModal(null))} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:thm.text50,lineHeight:1}}>×</button>
               </div>
               <div className="modal-body">
-                {img && <ExercisePicture key={name} english={settings.language === 'en'} image={img} motion={motionSrc} label={exName(name)} />}
-                <div className="ex-detail-muscles">
-                  {primaryMusclesDetail.map(m => (
-                    <span key={m} className="ex-detail-muscle-tag">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
-                  ))}
-                  {secondaryMusclesDetail.map(m => (
-                    <span key={'s_'+m} className="ex-detail-muscle-tag-secondary">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
-                  ))}
-                </div>
+                <ExercisePicture key={name} english={settings.language === 'en'} image={img} motion={motionSrc} label={exName(name)}>
+                  <div className="ex-detail-muscles">
+                    {primaryMusclesDetail.map(m => (
+                      <span key={m} className="ex-detail-muscle-tag">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
+                    ))}
+                    {secondaryMusclesDetail.map(m => (
+                      <span key={'s_'+m} className="ex-detail-muscle-tag-secondary">{muscleLabel(m, MUSCLE_LABELS[m]||m)}</span>
+                    ))}
+                  </div>
+                </ExercisePicture>
                 <button onClick={()=>{ addExToWorkout(name); setWorkoutStarted(true); setTab('add'); setExDetailModal(null); window.scrollTo({ top: 0 }) }}
                   style={{width:'100%',margin:'12px 0 4px',padding:'12px',borderRadius:14,border:'none',background:'var(--accent)',color:'#000',fontSize:15,fontWeight:700,cursor:'pointer'}}>
                   {workoutExercises.some(e => e.name === name) ? t('✓ Уже в тренировке — добавить ещё раз') : t('＋ Добавить в тренировку')}
