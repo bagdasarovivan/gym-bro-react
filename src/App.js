@@ -2228,6 +2228,11 @@ function Diary({ user }) {
           'Тяга штанги в наклоне': '/images/barbell_row-motion.webp',
           'Гуд-морнинг': '/images/good_morning-motion.webp',
           'Махи гирей': '/images/kettlebell_swing-motion.webp',
+          'Жим штанги в наклоне': '/images/incline_bench_press-motion.webp',
+          'Разводка гантелей': '/images/dumbbell_flyes-motion.webp',
+          'Тяга гантелей на наклонной скамье': '/images/chest_supported_row-motion.webp',
+          'Пуловер': '/images/pullover-motion.webp',
+          'Французский жим': '/images/french_press-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
