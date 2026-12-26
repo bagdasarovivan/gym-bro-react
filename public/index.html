@@ -3,12 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="%PUBLIC_URL%/images/gymbro_icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
     <style>
       :root { --launch-bg:#000; --launch-fg:#fff }
       :root[data-launch="light"] { --launch-bg:#f2f2f7; --launch-fg:#1c1c1e }
       html, body { margin:0; background:var(--launch-bg) }
+      /* Keep the white iOS status icons legible above the splash, header and sheets. */
+      @media (display-mode:standalone) {
+        body::before { content:""; position:fixed; top:0; left:0; right:0;
+          height:env(safe-area-inset-top, 0px); background:#000; z-index:10001; pointer-events:none }
+      }
       #launch { position:fixed; inset:0; z-index:10000; background:var(--launch-bg);
         color:var(--launch-fg); display:flex; flex-direction:column; align-items:center;
         justify-content:center; gap:16px; font:700 24px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -32,10 +39,8 @@
       content="Gym Bro - Your workout companion"
     />
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Gym BRO" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     <link rel="preload" as="image" href="%PUBLIC_URL%/images/gymbro_logo.webp" />
     <title>Gym Bro</title>
