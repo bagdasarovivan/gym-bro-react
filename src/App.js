@@ -2321,6 +2321,16 @@ function Diary({ user }) {
           'Обратные отжимания от скамьи': '/images/bench_dips-motion.webp',
           'Хип-траст в тренажёре': '/images/machine_hip_thrust-motion.webp',
           'Отжимания': '/images/push_ups-motion.webp',
+          'Обратная гиперэкстензия': '/images/reverse_hyper-motion.webp',
+          'Приседания в Смите': '/images/smith_squat-motion.webp',
+          'Жим лёжа в Смите': '/images/smith_bench-motion.webp',
+          'Румынская тяга с гантелями': '/images/db_romanian_deadlift-motion.webp',
+          'Тяга Т-штанги': '/images/t_bar_row-motion.webp',
+          'Гиперэкстензия': '/images/hyperextension-motion.webp',
+          'Молотки лёжа': '/images/lying_hammer_curl-motion.webp',
+          'Сгибание ног': '/images/leg_curl-motion.webp',
+          'Отведение ноги в блоке': '/images/cable_kickback-motion.webp',
+          'Колесо для пресса': '/images/ab_wheel-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>

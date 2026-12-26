@@ -173,7 +173,7 @@ export const EXERCISE_IMAGES = {
   'Подъём штанги на бицепс':'/images/barbell_curl.webp',
   'Подъём гантелей на бицепс':'/images/dumbbell_curl.webp',
   'Молотки':'/images/hammer_curl.webp',
-  'Молотки лёжа':'/images/lying_hammer_curl.webp',
+  'Молотки лёжа':'/images/lying_hammer_curl.webp?v=2',
   'Изолированные сгибания на бицепс':'/images/concentration_curl.webp',
   'Сгибания на скамье Скотта':'/images/scott_curl.webp',
   'Сгибания на блоке':'/images/cable_curl.webp',
@@ -193,7 +193,7 @@ export const EXERCISE_IMAGES = {
   // Ноги — бицепс бедра
   'Становая тяга':'/images/deadlift.webp',
   'Румынская тяга':'/images/romanian_deadlift.webp',
-  'Сгибание ног':'/images/leg_curl.webp',
+  'Сгибание ног':'/images/leg_curl.webp?v=2',
   // Ягодицы
   'Ягодичный мост':'/images/hip_thrust.webp',
   'Отведение ноги в блоке':'/images/cable_kickback.webp',
