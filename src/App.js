@@ -97,6 +97,26 @@ const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 
 const categoryOf = name => isStaticHold(name) ? 'static' : isCardio(name) ? 'cardio' : 'strength'
 
+function CrunchReps({ value, onChange, label }) {
+  return (
+    <label className="dpicker-wrap">
+      <span className="dpicker-label" style={{display:'block'}}>{label}</span>
+      <span className="dpicker-btn" style={{cursor:'text',gap:4}}>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done"
+          aria-label={label} placeholder="0" value={value || ''}
+          onFocus={e=>e.currentTarget.select()}
+          onKeyDown={e=>{ if (e.key === 'Enter') e.currentTarget.blur() }}
+          onChange={e=>{
+            const raw = e.target.value
+            if (/^[0-9]*$/.test(raw) && Number.isSafeInteger(Number(raw))) onChange(Number(raw))
+          }}
+          style={{flex:1,minWidth:0,width:'100%',background:'transparent',color:'inherit',font:'inherit',border:0,padding:0}} />
+        <span className="dpicker-unit">{t('повт')}</span>
+      </span>
+    </label>
+  )
+}
+
 function ExercisePicture({ image, motion, label, english, children }) {
   const [status, setStatus] = useState('idle')
   const [missing, setMissing] = useState(false)
@@ -1779,7 +1799,11 @@ function Diary({ user }) {
                                         </button>
                                       )}
                                       <span className="set-sep">×</span>
-                                      <DropdownPicker options={REPS_OPTIONS} value={s.reps} onChange={v=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,reps:v})}))} unit={t('повт')} label={t('Подход {n} — Повт',{n:si+1})}/>
+                                      {ex.name === 'Скручивания' ? (
+                                        <CrunchReps value={s.reps} onChange={v=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,reps:v})}))} label={t('Подход {n} — Повт',{n:si+1})}/>
+                                      ) : (
+                                        <DropdownPicker options={REPS_OPTIONS} value={s.reps} onChange={v=>setWorkoutExercises(prev=>prev.map((e,i)=>i!==exIdx?e:{...e,sets:e.sets.map((ss,j)=>j!==si?ss:{...ss,reps:v})}))} unit={t('повт')} label={t('Подход {n} — Повт',{n:si+1})}/>
+                                      )}
                                     </>
                                   )}
                                 </div>
