@@ -315,7 +315,7 @@ function Diary({ user }) {
   const [showStretch, setShowStretch] = useState(false)
   const [settings, setSettings] = useState(() => ({
     ...DEFAULT_SETTINGS,
-    theme: user.user_metadata?.settings?.theme || document.documentElement.dataset.launch || DEFAULT_SETTINGS.theme
+    theme: user.user_metadata?.settings?.theme || DEFAULT_SETTINGS.theme
   }))
   setPrefs(settings) // language and units for t() / formatters during this render
   // accent colour as CSS variables (cheap, idempotent)
@@ -618,10 +618,8 @@ function Diary({ user }) {
 
 
   useLayoutEffect(() => {
-    const theme = settings.theme === 'light' ? 'light' : 'dark'
-    document.documentElement.dataset.launch = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f2f2f7' : '#000000')
-    try { localStorage.setItem('gymBroLaunchTheme', theme) } catch {}
+    document.body.style.background = settings.theme === 'light' ? '#f2f2f7' : '#000'
+    return () => { document.body.style.background = '' }
   }, [settings.theme])
 
   // Track virtual keyboard height for iOS Safari
