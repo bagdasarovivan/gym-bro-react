@@ -2231,6 +2231,14 @@ function Diary({ user }) {
         const secondaryMusclesDetail = exMusclesDetail?.secondary || []
         const info = exInfo(name, EXERCISE_INFO[name])
         const motionSrc = ({
+          'Фермерская прогулка': '/images/farmers_walk-motion.webp',
+          'Беговая дорожка': '/images/cardio/treadmill-motion.webp',
+          'Велотренажёр': '/images/cardio/stationary_bike-motion.webp',
+          'Эллипс': '/images/cardio/elliptical-motion.webp',
+          'Гребной тренажёр': '/images/cardio/rowing_machine-motion.webp',
+          'Степпер': '/images/cardio/stair_climber-motion.webp',
+          'Скакалка': '/images/cardio/jump_rope-motion.webp',
+          'Бег': '/images/cardio/running-motion.webp',
           'Жим лёжа': '/images/bench-motion.webp?v=4',
           'Подтягивания': '/images/pull-ups-motion.webp?v=4',
           'Приседания': '/images/squat-motion.webp?v=4',
