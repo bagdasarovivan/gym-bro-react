@@ -2311,6 +2311,16 @@ function Diary({ user }) {
           'Удержание гантелей стоя': '/images/dumbbell_hold-motion.webp',
           'Удержание блинов пальцами': '/images/plate_pinch-motion.webp',
           'Удержание в нижней точке отжимания': '/images/pushup_hold-motion.webp',
+          'Сисси-присед': '/images/sissy_squat-motion.webp',
+          'Нордические сгибания': '/images/nordic_curl-motion.webp',
+          'Подъём на носки в жиме ногами': '/images/leg_press_calf_raise-motion.webp',
+          'Дровосек на блоке': '/images/cable_woodchop-motion.webp',
+          'Прыжки на тумбу': '/images/box_jump-motion.webp',
+          'Гравитрон': '/images/assisted_pullup-motion.webp',
+          'Скручивания на блоке': '/images/cable_crunch-motion.webp',
+          'Обратные отжимания от скамьи': '/images/bench_dips-motion.webp',
+          'Хип-траст в тренажёре': '/images/machine_hip_thrust-motion.webp',
+          'Отжимания': '/images/push_ups-motion.webp',
         })[name]
         return (
           <div className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)dismissSheet(e,()=>setExDetailModal(null))}}>
