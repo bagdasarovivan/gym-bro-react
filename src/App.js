@@ -143,7 +143,7 @@ function ExercisePicture({ image, motion, label, english, children }) {
             {english ? 'Loading…' : 'Загрузка…'}
           </div>}
           {!loading && !playing && <button type="button" onClick={()=>setStatus('loading')}>
-            {failed ? (english ? 'Try again' : 'Повторить') : (english ? 'Show technique' : 'Показать технику')}
+            {failed ? (english ? 'Try again' : 'Повторить') : (english ? 'Show technique' : 'Показать движение')}
           </button>}
         </div>}
       </div>
